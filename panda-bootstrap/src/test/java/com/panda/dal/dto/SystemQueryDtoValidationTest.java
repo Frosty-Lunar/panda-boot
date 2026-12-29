@@ -2,7 +2,7 @@ package com.panda.dal.dto;
 
 import com.panda.system.domain.dto.role.QuerySystemRoleDTO;
 import com.panda.system.domain.dto.user.QuerySystemUserDTO;
-import com.panda.job.domain.dto.QuerySystemJobLogDTO;
+import com.panda.job.application.dto.QuerySystemJobLogDTO;
 import com.panda.system.domain.dto.dict.QuerySystemDictTypeDTO;
 import com.panda.common.util.ValidationUtils;
 import jakarta.validation.ConstraintViolationException;

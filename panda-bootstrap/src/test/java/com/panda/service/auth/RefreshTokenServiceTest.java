@@ -1,6 +1,6 @@
 package com.panda.service.auth;
 
-import com.panda.system.service.auth.RefreshTokenService;
+import com.panda.system.application.service.auth.RefreshTokenService;
 import com.panda.security.auth.SystemSessionStore;
 import com.panda.security.auth.SystemSessionManager;
 import com.panda.security.auth.SystemSessionStore.TerminalMetadata;

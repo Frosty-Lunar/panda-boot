@@ -1,7 +1,7 @@
 package com.panda.service.job;
 
-import com.panda.job.service.job.SystemJobRegistrar;
-import com.panda.job.service.SystemJobService;
+import com.panda.job.infrastructure.scheduling.SystemJobRegistrar;
+import com.panda.job.application.service.SystemJobService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.DefaultApplicationArguments;
 

@@ -1,6 +1,6 @@
 package com.panda.mapper;
 
-import com.panda.system.mapper.SystemNotificationMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemNotificationMapper;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.panda.common.enums.NotificationChannel;
 import com.panda.system.domain.vo.notification.NotificationItemVO;

@@ -1,38 +1,40 @@
 package com.panda.log.store.mysql;
 
-import com.panda.framework.query.AdvancedQueryBuilder;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldSpec;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldType;
-import com.panda.log.api.AuditLogQuery;
-import com.panda.log.api.AuditLogPage;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryColumn;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.panda.api.log.*;
+import com.panda.framework.query.AdvancedQueryBuilder.FieldSpec;
+import com.panda.framework.query.AdvancedQueryBuilder.FieldType;
+import com.panda.framework.query.AdvancedQueryBuilder;
+import com.panda.log.api.AuditLogPage;
+import com.panda.log.api.AuditLogQuery;
+import com.panda.log.application.port.ApiLogRepository;
+import com.panda.log.application.port.AuditLogReader;
+import com.panda.log.application.port.LoginLogRepository;
+import com.panda.log.application.port.LoginSessionLogRepository;
 import com.panda.log.domain.entity.monitor.SystemApiLog;
 import com.panda.log.domain.entity.monitor.SystemLoginLog;
 import com.panda.log.mapper.monitor.SystemApiLogMapper;
 import com.panda.log.mapper.monitor.SystemLoginLogMapper;
-import com.panda.api.log.*;
 import com.panda.log.store.mysql.audit.MysqlAuditLogStore;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-
 import static com.panda.log.domain.entity.monitor.table.SystemApiLogTableDef.SYSTEM_API_LOG;
 import static com.panda.log.domain.entity.monitor.table.SystemLoginLogTableDef.SYSTEM_LOGIN_LOG;
 import static com.mybatisflex.core.query.QueryMethods.*;
 
 /** The sole storage implementation. No HTTP, dictionary, session or system-service dependency. */
 @RequiredArgsConstructor
-public class MysqlLogStorage implements LogAnalyticsApi {
+public class MysqlLogStorage implements LogAnalyticsApi, ApiLogRepository, AuditLogReader, LoginLogRepository,
+        LoginSessionLogRepository {
     private static final int MAX_EXPORT_ROWS = 10_000;
 
     /** 接口日志允许高级查询的字段白名单 */
@@ -64,6 +66,7 @@ public class MysqlLogStorage implements LogAnalyticsApi {
     private final MysqlLogAnalyticsMapper analyticsMapper;
     private final MysqlAuditLogStore auditStore;
 
+    @Override
     @Transactional(propagation = Propagation.REQUIRED, rollbackFor = Exception.class)
     public void writeAll(List<LogEvent> events) {
         for (LogEvent event : List.copyOf(events)) {
@@ -81,10 +84,13 @@ public class MysqlLogStorage implements LogAnalyticsApi {
         }
     }
 
+    @Override
     public AuditLogPage findAuditLogs(AuditLogQuery query) { return auditStore.findAuditLogs(query); }
 
+    @Override
     public Optional<AuditLogRecord> findAuditLog(long id) { return auditStore.findAuditLog(id); }
 
+    @Override
     public LogPage<ApiLogEvent> findApiLogs(ApiLogQuery query) {
         QueryWrapper wrapper = apiQuery(query).select(
                 SYSTEM_API_LOG.ID, SYSTEM_API_LOG.CREATE_TIME,
@@ -98,25 +104,31 @@ public class MysqlLogStorage implements LogAnalyticsApi {
         return new LogPage<>(page.getRecords().stream().map(LogSnapshotMapping::snapshot).toList(), page.getTotalRow());
     }
 
+    @Override
     public Optional<ApiLogEvent> findApiLog(long id) {
         return Optional.ofNullable(apiMapper.selectOneById(id)).map(LogSnapshotMapping::snapshot);
     }
 
+    @Override
     public List<ApiLogEvent> exportApiLogs(ApiLogQuery query, int limit) {
         return apiMapper.selectListByQuery(apiQuery(query).limit(exportLimit(limit))).stream()
                 .map(LogSnapshotMapping::snapshot).toList();
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteApiLogs(List<Long> ids) {
         return !ids.isEmpty() && apiMapper.deleteBatchByIds(ids) > 0;
     }
 
+    @Override
     public boolean clearApiLogs() { return apiMapper.truncateAll() >= 0; }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public int cleanApiLogs(LocalDateTime cutoff) { return apiMapper.deleteExpiredBefore(cutoff); }
 
+    @Override
     public ApiLogStats apiStats(LocalDateTime todayStart, LocalDateTime tomorrowStart) {
         ApiLogStatsRow row = apiMapper.selectStats(todayStart, tomorrowStart);
         return row == null ? new ApiLogStats(0, 0, 0, 0, 0, 0.0) : row.snapshot();
@@ -139,30 +151,36 @@ public class MysqlLogStorage implements LogAnalyticsApi {
         return query.orderBy(SYSTEM_API_LOG.CREATE_TIME.desc());
     }
 
+    @Override
     public LogPage<LoginLogEvent> findLoginLogs(LoginLogQuery query) {
         Page<SystemLoginLog> page = loginMapper.paginate(new Page<>(query.pageNo(), query.pageSize()), loginQuery(query));
         return new LogPage<>(page.getRecords().stream().map(LogSnapshotMapping::snapshot).toList(), page.getTotalRow());
     }
 
+    @Override
     public Optional<LoginLogEvent> findLoginLog(long id) {
         return Optional.ofNullable(loginMapper.selectOneById(id)).map(LogSnapshotMapping::snapshot);
     }
 
+    @Override
     public List<LoginLogEvent> findLoginLogsByIds(List<Long> ids) {
         if (ids.isEmpty()) { return List.of(); }
         return loginMapper.selectListByIds(ids).stream().map(LogSnapshotMapping::snapshot).toList();
     }
 
+    @Override
     public List<LoginLogEvent> exportLoginLogs(LoginLogQuery query, int limit) {
         return loginMapper.selectListByQuery(loginQuery(query).limit(exportLimit(limit))).stream()
                 .map(LogSnapshotMapping::snapshot).toList();
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean deleteLoginLogs(List<Long> ids) {
         return !ids.isEmpty() && loginMapper.deleteBatchByIds(ids) > 0;
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public int cleanLoginLogs(LocalDateTime cutoff) { return loginMapper.deleteExpiredBefore(cutoff, 1); }
 
@@ -189,11 +207,13 @@ public class MysqlLogStorage implements LogAnalyticsApi {
                 .orderBy(SYSTEM_LOGIN_LOG.LOGIN_TIME.desc())).stream().map(LogSnapshotMapping::snapshot).toList();
     }
 
+    @Override
     public Optional<LoginLogEvent> findLatestOpenLoginLog(String fingerprint) {
         return Optional.ofNullable(loginMapper.selectOneByQuery(openQuery(fingerprint)
                 .orderBy(SYSTEM_LOGIN_LOG.LOGIN_TIME.desc()).limit(1))).map(LogSnapshotMapping::snapshot);
     }
 
+    @Override
     public boolean hasOpenLoginLog(Long userId, String fingerprint) {
         return loginMapper.selectOneByQuery(openQuery(fingerprint)
                 .and(SYSTEM_LOGIN_LOG.USER_ID.eq(userId)).limit(1)) != null;
@@ -205,6 +225,7 @@ public class MysqlLogStorage implements LogAnalyticsApi {
                 .and(SYSTEM_LOGIN_LOG.LOGOUT_TIME.isNull()).and(SYSTEM_LOGIN_LOG.LOGIN_STATUS.eq(1));
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public int reconcileOpenLoginLogs(Long userId, List<String> activeFingerprints,
                                       LocalDateTime logoutTime, String message) {
@@ -218,6 +239,7 @@ public class MysqlLogStorage implements LogAnalyticsApi {
         return loginMapper.updateByQuery(SystemLoginLog.builder().logoutTime(logoutTime).logoutMessage(message).build(), query);
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public int closeLoginLog(long id, LocalDateTime logoutTime, Long duration, String message, Long updater) {
         // An already closed session must not be reopened or have its historical duration overwritten.

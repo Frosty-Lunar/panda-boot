@@ -17,6 +17,10 @@
         </dependency>
         <dependency>
             <groupId>com.panda</groupId>
+            <artifactId>panda-system-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.panda</groupId>
             <artifactId>panda-system-core</artifactId>
         </dependency>
         <dependency>

@@ -1,6 +1,6 @@
 package com.panda.controller.dashboard;
 
-import com.panda.system.controller.dashboard.DashboardController;
+import com.panda.system.interfaces.web.dashboard.DashboardController;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 

@@ -1,17 +1,17 @@
 package com.panda.security.permission;
 
-import com.panda.system.security.permission.StpInterfaceImpl;
+import com.panda.system.infrastructure.security.permission.StpInterfaceImpl;
 import com.panda.common.constant.CacheConstant;
 import com.panda.common.constant.CommonStatusEnum;
 import com.panda.common.constant.MenuTypeEnum;
 import com.panda.system.domain.entity.SystemMenu;
 import com.panda.system.domain.vo.role.SystemRoleVO;
 import com.panda.security.auth.StpSystem;
-import com.panda.system.service.SystemCacheService;
-import com.panda.system.service.SystemMenuService;
-import com.panda.system.service.SystemPermissionService;
-import com.panda.system.service.SystemRoleService;
-import com.panda.system.service.cache.SystemBusinessCacheTypes;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.SystemMenuService;
+import com.panda.system.application.service.SystemPermissionService;
+import com.panda.system.application.service.SystemRoleService;
+import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;

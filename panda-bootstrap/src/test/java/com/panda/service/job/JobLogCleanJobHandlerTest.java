@@ -1,9 +1,9 @@
 package com.panda.service.job;
 
-import com.panda.job.service.job.JobLogCleanJobHandler;
+import com.panda.job.application.scheduling.JobLogCleanJobHandler;
 import com.panda.common.exception.BusinessException;
 import com.panda.job.domain.entity.SystemJob;
-import com.panda.job.service.SystemJobLogService;
+import com.panda.job.application.service.SystemJobLogService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;

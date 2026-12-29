@@ -1,6 +1,6 @@
 package com.panda.controller.monitor.log;
 
-import com.panda.log.controller.monitor.log.SystemApiLogController;
+import com.panda.log.interfaces.web.SystemApiLogController;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 

@@ -1,6 +1,6 @@
 package com.panda.service.impl;
 
-import com.panda.system.service.impl.SystemNotificationServiceImpl;
+import com.panda.system.application.service.impl.SystemNotificationServiceImpl;
 import com.panda.common.entity.PageResult;
 import com.panda.common.enums.NotificationChannel;
 import com.panda.common.exception.BusinessException;
@@ -14,11 +14,11 @@ import com.panda.system.domain.entity.SystemRole;
 import com.panda.system.domain.entity.SystemUsers;
 import com.panda.system.domain.vo.notification.NotificationItemVO;
 import com.panda.system.domain.vo.notification.QuerySystemNotificationVO;
-import com.panda.system.mapper.SystemNotificationMapper;
-import com.panda.system.mapper.SystemNotificationTargetMapper;
-import com.panda.system.service.SystemRoleService;
-import com.panda.system.service.SystemUsersService;
-import com.panda.system.service.notification.NotificationReminderSender;
+import com.panda.system.infrastructure.persistence.mapper.SystemNotificationMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemNotificationTargetMapper;
+import com.panda.system.application.service.SystemRoleService;
+import com.panda.system.application.service.SystemUsersService;
+import com.panda.system.application.service.notification.NotificationReminderSender;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import org.junit.jupiter.api.Test;

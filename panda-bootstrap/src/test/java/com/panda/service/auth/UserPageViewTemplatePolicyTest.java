@@ -1,7 +1,7 @@
 package com.panda.service.auth;
 
 import com.panda.common.exception.BusinessException;
-import com.panda.system.service.auth.UserPageViewTemplatePolicy;
+import com.panda.system.application.service.auth.UserPageViewTemplatePolicy;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 

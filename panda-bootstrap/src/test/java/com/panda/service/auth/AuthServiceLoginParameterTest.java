@@ -1,13 +1,13 @@
 package com.panda.service.auth;
 
-import com.panda.system.service.auth.SystemAuthServiceImpl;
-import com.panda.system.service.auth.RefreshTokenService;
-import com.panda.system.service.auth.LoginFailGuard;
-import com.panda.system.service.SystemUsersService;
-import com.panda.system.service.SystemRoleService;
-import com.panda.system.service.SystemMenuService;
-import com.panda.system.service.SystemCacheInvalidationService;
-import com.panda.system.service.SystemAccountSecurityService;
+import com.panda.system.application.service.auth.SystemAuthServiceImpl;
+import com.panda.system.application.service.auth.RefreshTokenService;
+import com.panda.system.application.service.auth.LoginFailGuard;
+import com.panda.system.application.service.SystemUsersService;
+import com.panda.system.application.service.SystemRoleService;
+import com.panda.system.application.service.SystemMenuService;
+import com.panda.system.application.service.SystemCacheInvalidationService;
+import com.panda.system.application.service.SystemAccountSecurityService;
 import com.panda.security.auth.SystemSessionStore;
 import cn.dev33.satoken.stp.StpLogic;
 import com.mybatisflex.core.query.QueryCondition;

@@ -1,6 +1,6 @@
 package com.panda.service.auth;
 
-import com.panda.system.service.auth.LoginFailGuard;
+import com.panda.system.application.service.auth.LoginFailGuard;
 import com.panda.common.constant.CacheConstant;
 import com.panda.framework.cache.RedisStateStore;
 import org.junit.jupiter.api.Test;

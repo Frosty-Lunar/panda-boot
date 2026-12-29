@@ -1,7 +1,7 @@
 package com.panda.config.websocket;
 
-import com.panda.system.websocket.push.MonitorWebSocketHandler;
-import com.panda.system.websocket.push.NotificationWebSocketHandler;
+import com.panda.system.interfaces.websocket.push.MonitorWebSocketHandler;
+import com.panda.system.interfaces.websocket.push.NotificationWebSocketHandler;
 import com.panda.security.auth.WebSocketAuthenticationLimits;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;

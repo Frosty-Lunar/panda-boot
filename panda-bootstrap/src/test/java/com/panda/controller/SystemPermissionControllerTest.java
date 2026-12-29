@@ -1,6 +1,6 @@
 package com.panda.controller;
 
-import com.panda.system.controller.SystemPermissionController;
+import com.panda.system.interfaces.web.SystemPermissionController;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.junit.jupiter.api.Test;

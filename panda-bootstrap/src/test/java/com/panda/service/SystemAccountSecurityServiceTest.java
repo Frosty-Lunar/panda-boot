@@ -1,12 +1,12 @@
 package com.panda.service;
 
-import com.panda.system.service.SystemAccountSecurityService;
+import com.panda.system.application.service.SystemAccountSecurityService;
 import com.mybatisflex.core.query.QueryCondition;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.update.UpdateChain;
 import com.panda.common.exception.BusinessException;
 import com.panda.system.domain.entity.SystemUsers;
-import com.panda.system.mapper.SystemUsersMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemUsersMapper;
 import com.panda.security.auth.SystemAccountAuthenticationChangedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

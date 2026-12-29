@@ -77,5 +77,3 @@ springdoc:
     - group: '系统后台接口'
       paths-to-match:
         - '/system/**'
-      packages-to-scan:
-        - com.panda.controller

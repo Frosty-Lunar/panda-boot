@@ -1,6 +1,6 @@
 package com.panda.service;
 
-import com.panda.system.service.DictDataVersionService;
+import com.panda.system.application.service.DictDataVersionService;
 import com.panda.common.constant.CacheConstant;
 import com.panda.framework.cache.CacheProperties;
 import org.junit.jupiter.api.BeforeEach;

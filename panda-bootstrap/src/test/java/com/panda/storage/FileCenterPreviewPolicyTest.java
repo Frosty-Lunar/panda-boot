@@ -1,6 +1,6 @@
 package com.panda.storage;
 
-import com.panda.file.storage.FileCenterPreviewPolicy;
+import com.panda.file.application.storage.FileCenterPreviewPolicy;
 import com.panda.file.domain.vo.filecenter.FileCenterPreviewCategory;
 import org.junit.jupiter.api.Test;
 

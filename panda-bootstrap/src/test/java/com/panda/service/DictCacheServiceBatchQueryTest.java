@@ -1,10 +1,10 @@
 package com.panda.service;
 
-import com.panda.system.service.SystemCacheService;
-import com.panda.system.service.DictCacheService;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.DictCacheService;
 import com.panda.common.constant.CacheConstant;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
-import com.panda.system.mapper.SystemDictItemMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

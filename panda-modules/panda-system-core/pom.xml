@@ -25,7 +25,11 @@
         </dependency>
         <dependency>
             <groupId>com.panda</groupId>
-            <artifactId>panda-job</artifactId>
+            <artifactId>panda-system-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.panda</groupId>
+            <artifactId>panda-job-api</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

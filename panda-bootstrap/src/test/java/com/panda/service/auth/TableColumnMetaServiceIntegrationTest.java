@@ -1,7 +1,7 @@
 package com.panda.service.auth;
 
 import com.panda.system.domain.vo.view.TableColumnMeta;
-import com.panda.system.service.auth.TableColumnMetaService;
+import com.panda.system.application.service.auth.TableColumnMetaService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

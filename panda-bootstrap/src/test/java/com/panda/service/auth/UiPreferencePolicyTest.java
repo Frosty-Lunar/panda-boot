@@ -1,6 +1,6 @@
 package com.panda.service.auth;
 
-import com.panda.system.service.auth.UiPreferencePolicy;
+import com.panda.system.application.service.auth.UiPreferencePolicy;
 import com.panda.common.exception.BusinessException;
 import com.panda.system.domain.vo.auth.UiPreferenceDocument;
 import org.junit.jupiter.api.Test;

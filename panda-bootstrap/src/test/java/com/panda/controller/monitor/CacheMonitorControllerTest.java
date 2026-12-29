@@ -1,6 +1,6 @@
 package com.panda.controller.monitor;
 
-import com.panda.system.controller.monitor.CacheMonitorController;
+import com.panda.system.interfaces.web.monitor.CacheMonitorController;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 

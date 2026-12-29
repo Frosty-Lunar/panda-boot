@@ -1,9 +1,9 @@
 package com.panda.service.impl;
 
-import com.panda.file.service.impl.SystemOssConfigServiceImpl;
+import com.panda.file.application.service.impl.SystemOssConfigServiceImpl;
 import com.panda.common.exception.BusinessException;
 import com.panda.file.domain.vo.oss.LocalDirBrowseVO;
-import com.panda.file.service.SystemOssConfigService;
+import com.panda.file.application.service.SystemOssConfigService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

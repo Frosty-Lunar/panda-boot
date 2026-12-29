@@ -1,6 +1,6 @@
 package com.panda.service.impl;
 
-import com.panda.file.service.impl.SystemOssConfigServiceImpl;
+import com.panda.file.application.service.impl.SystemOssConfigServiceImpl;
 import com.panda.common.entity.PageResult;
 import com.panda.common.exception.BusinessException;
 import com.panda.file.domain.dto.oss.AddSystemOssConfigDTO;

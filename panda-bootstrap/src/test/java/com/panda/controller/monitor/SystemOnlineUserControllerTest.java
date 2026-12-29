@@ -1,12 +1,12 @@
 package com.panda.controller.monitor;
 
-import com.panda.system.controller.monitor.SystemOnlineUserController;
+import com.panda.system.interfaces.web.monitor.SystemOnlineUserController;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.panda.system.domain.dto.monitor.onlineuser.OnlineUserQueryDTO;
 import com.panda.system.domain.dto.monitor.onlineuser.RevokeAccountSessionsDTO;
 import com.panda.system.domain.dto.monitor.onlineuser.RevokeSessionDTO;
 import com.panda.security.auth.StpSystem;
-import com.panda.system.service.monitor.SystemOnlineUserService;
+import com.panda.system.application.service.monitor.SystemOnlineUserService;
 import jakarta.validation.Valid;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.GetMapping;

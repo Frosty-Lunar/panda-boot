@@ -1,6 +1,6 @@
 package com.panda.service.impl;
 
-import com.panda.system.service.impl.UserNotificationServiceImpl;
+import com.panda.system.application.service.impl.UserNotificationServiceImpl;
 import com.panda.common.constant.CommonConstant;
 import com.panda.common.entity.PageResult;
 import com.panda.system.domain.dto.notification.PageMyNotificationDTO;
@@ -9,9 +9,9 @@ import com.panda.system.domain.entity.SystemUserNotification;
 import com.panda.common.exception.BusinessException;
 import com.panda.system.domain.vo.notification.MyNotificationStatsVO;
 import com.panda.system.domain.vo.notification.NotificationItemVO;
-import com.panda.system.mapper.SystemNotificationMapper;
-import com.panda.system.mapper.SystemUserNotificationMapper;
-import com.panda.system.service.SystemNotificationService;
+import com.panda.system.infrastructure.persistence.mapper.SystemNotificationMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemUserNotificationMapper;
+import com.panda.system.application.service.SystemNotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

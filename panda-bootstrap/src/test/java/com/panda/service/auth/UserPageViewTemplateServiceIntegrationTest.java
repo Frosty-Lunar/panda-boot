@@ -2,7 +2,7 @@ package com.panda.service.auth;
 
 import com.panda.system.domain.vo.view.UserPageViewColumn;
 import com.panda.system.domain.vo.view.UserPageViewTemplate;
-import com.panda.system.service.auth.UserPageViewTemplateService;
+import com.panda.system.application.service.auth.UserPageViewTemplateService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

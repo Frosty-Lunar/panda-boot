@@ -3,7 +3,7 @@ package com.panda.dal.convert.monitor;
 import com.panda.system.domain.convert.monitor.SystemLoginLogConvert;
 import cn.hutool.extra.spring.SpringUtil;
 import com.panda.common.constant.DictTypeConstants;
-import com.panda.system.service.DictLookupService;
+import com.panda.system.application.service.DictLookupService;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 

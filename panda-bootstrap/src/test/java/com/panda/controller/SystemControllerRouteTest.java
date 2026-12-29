@@ -1,28 +1,28 @@
 package com.panda.controller;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.panda.system.controller.auth.SystemAuthController;
-import com.panda.system.controller.auth.SystemUiPreferenceController;
-import com.panda.system.controller.auth.SystemUserViewTemplateController;
-import com.panda.system.controller.auth.SystemViewColumnMetaController;
-import com.panda.system.controller.dashboard.DashboardController;
-import com.panda.log.controller.monitor.log.AuditLogController;
-import com.panda.system.controller.monitor.CacheMonitorController;
-import com.panda.log.controller.monitor.log.SystemApiLogController;
-import com.panda.log.controller.monitor.log.SystemLoginLogController;
-import com.panda.system.controller.monitor.SystemMonitorController;
-import com.panda.system.controller.monitor.SystemOnlineUserController;
-import com.panda.file.controller.FileCenterController;
-import com.panda.file.controller.FileUploadController;
-import com.panda.system.controller.SystemDictItemController;
-import com.panda.system.controller.SystemDictTypeController;
-import com.panda.job.controller.SystemJobController;
-import com.panda.system.controller.SystemMenuController;
-import com.panda.system.controller.SystemNotificationController;
-import com.panda.file.controller.SystemOssConfigController;
-import com.panda.system.controller.SystemPermissionController;
-import com.panda.system.controller.SystemRoleController;
-import com.panda.system.controller.SystemUserController;
+import com.panda.system.interfaces.web.auth.SystemAuthController;
+import com.panda.system.interfaces.web.auth.SystemUiPreferenceController;
+import com.panda.system.interfaces.web.auth.SystemUserViewTemplateController;
+import com.panda.system.interfaces.web.auth.SystemViewColumnMetaController;
+import com.panda.system.interfaces.web.dashboard.DashboardController;
+import com.panda.log.interfaces.web.AuditLogController;
+import com.panda.system.interfaces.web.monitor.CacheMonitorController;
+import com.panda.log.interfaces.web.SystemApiLogController;
+import com.panda.log.interfaces.web.SystemLoginLogController;
+import com.panda.system.interfaces.web.monitor.SystemMonitorController;
+import com.panda.system.interfaces.web.monitor.SystemOnlineUserController;
+import com.panda.file.interfaces.web.FileCenterController;
+import com.panda.file.interfaces.web.FileUploadController;
+import com.panda.system.interfaces.web.SystemDictItemController;
+import com.panda.system.interfaces.web.SystemDictTypeController;
+import com.panda.job.interfaces.web.SystemJobController;
+import com.panda.system.interfaces.web.SystemMenuController;
+import com.panda.system.interfaces.web.SystemNotificationController;
+import com.panda.file.interfaces.web.SystemOssConfigController;
+import com.panda.system.interfaces.web.SystemPermissionController;
+import com.panda.system.interfaces.web.SystemRoleController;
+import com.panda.system.interfaces.web.SystemUserController;
 import com.panda.security.auth.StpSystem;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -65,8 +65,8 @@ class SystemControllerRouteTest {
     void backendControllersExposeOnlyTheirCanonicalSystemRoute() {
         ROUTES.forEach((controller, expectedRoute) -> {
             assertTrue(
-                    java.util.List.of("com.panda.system.controller", "com.panda.file.controller",
-                            "com.panda.job.controller", "com.panda.log.controller").stream()
+                    java.util.List.of("com.panda.system.interfaces.web", "com.panda.file.interfaces.web",
+                            "com.panda.job.interfaces.web", "com.panda.log.interfaces.web").stream()
                             .anyMatch(prefix -> controller.getPackageName().equals(prefix)
                                     || controller.getPackageName().startsWith(prefix + ".")));
             RequestMapping mapping = controller.getAnnotation(RequestMapping.class);

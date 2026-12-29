@@ -1,6 +1,6 @@
 package com.panda.storage;
 
-import com.panda.file.storage.ObjectStorageObjectKeyValidator;
+import com.panda.file.application.storage.ObjectStorageObjectKeyValidator;
 import com.panda.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 

@@ -1,11 +1,11 @@
 package com.panda.controller;
 
-import com.panda.system.controller.SystemDictItemController;
+import com.panda.system.interfaces.web.SystemDictItemController;
 import com.panda.common.constant.DictTypeConstants;
 import com.panda.common.exception.BusinessException;
 import com.panda.common.result.CommonResult;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
-import com.panda.system.service.SystemDictItemService;
+import com.panda.system.application.service.SystemDictItemService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

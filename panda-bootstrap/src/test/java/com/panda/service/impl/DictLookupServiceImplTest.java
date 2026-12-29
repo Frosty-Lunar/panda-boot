@@ -1,8 +1,8 @@
 package com.panda.service.impl;
 
-import com.panda.system.service.impl.DictLookupServiceImpl;
+import com.panda.system.application.service.impl.DictLookupServiceImpl;
 import com.panda.system.domain.vo.dict.DictDataVO;
-import com.panda.system.service.DictCacheService;
+import com.panda.system.application.service.DictCacheService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

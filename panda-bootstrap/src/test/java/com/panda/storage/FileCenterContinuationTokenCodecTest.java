@@ -1,6 +1,6 @@
 package com.panda.storage;
 
-import com.panda.file.storage.FileCenterContinuationTokenCodec;
+import com.panda.file.application.storage.FileCenterContinuationTokenCodec;
 import com.panda.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 

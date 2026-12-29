@@ -1,11 +1,11 @@
 package com.panda.service;
 
-import com.panda.system.service.SystemCacheService;
-import com.panda.system.service.SystemCacheInvalidationService;
-import com.panda.system.service.DictDataVersionService;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.SystemCacheInvalidationService;
+import com.panda.system.application.service.DictDataVersionService;
 import com.panda.common.constant.CacheConstant;
 import com.panda.common.constant.DictTypeConstants;
-import com.panda.system.service.cache.SystemBusinessCacheTypes;
+import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

@@ -1,15 +1,15 @@
 package com.panda.controller;
 
 import com.panda.file.domain.dto.filecenter.FileCenterListObjectsDTO;
-import com.panda.file.controller.FileCenterController;
+import com.panda.file.interfaces.web.FileCenterController;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.panda.api.log.ApiLog;
 import com.panda.common.constant.PermissionConstants;
 import com.panda.file.domain.dto.filecenter.FileCenterObjectRequestDTO;
-import com.panda.file.service.FileCenterService;
-import com.panda.file.storage.FileCenterStreamResource;
-import com.panda.file.storage.ObjectStorageRuntimeConfig;
-import com.panda.file.storage.StorageProvider;
+import com.panda.file.application.service.FileCenterService;
+import com.panda.file.application.storage.FileCenterStreamResource;
+import com.panda.file.domain.storage.ObjectStorageRuntimeConfig;
+import com.panda.file.application.port.StorageProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

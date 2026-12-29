@@ -3,7 +3,7 @@ package com.panda.system.domain.convert.monitor;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.extra.spring.SpringUtil;
 import com.panda.common.constant.DictTypeConstants;
-import com.panda.system.service.DictLookupService;
+import com.panda.system.application.service.DictLookupService;
 
 /**
  * 系统登录日志转换工具类

@@ -3,7 +3,7 @@ package com.panda.mapper;
 import com.panda.file.domain.entity.SystemOssConfig;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
 import com.panda.log.mapper.monitor.SystemApiLogMapper;
-import com.panda.system.mapper.SystemDictItemMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
 import com.panda.file.mapper.SystemOssConfigMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

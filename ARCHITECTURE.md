@@ -20,8 +20,10 @@ panda-boot/                         根 POM：版本、依赖管理、编译/too
 ├─ panda-infrastructure/            Spring/Web/缓存/安全/WebSocket 等通用技术基座
 ├─ panda-modules/                   业务域、实现与契约模块（平铺，无中间聚合层）
 │  ├─ panda-log-api/                日志注解/事件/契约与登录历史 VO（纯类型）
-│  ├─ panda-job/                    任务调度框架、任务管理、cron 与保留期工具
+│  ├─ panda-job-api/                任务处理器契约与保留期工具
+│  ├─ panda-job/                    任务调度引擎、任务管理与 cron
 │  ├─ panda-log-core/               日志采集、登录审计、查询导出、MySQL 存储与日志清理
+│  ├─ panda-system-api/             系统配置与缓存装配契约
 │  ├─ panda-system-core/            用户、权限、字典、通知、认证与监控
 │  └─ panda-file/                   OSS 配置、上传、FileCenter 与 local/S3 存储实现
 └─ panda-bootstrap/                 启动、应用级配置、迁移、测试、最终装配
@@ -39,17 +41,19 @@ panda-boot/                         根 POM：版本、依赖管理、编译/too
 | --- | --- |
 | `panda-common` | 无 |
 | `panda-infrastructure` | `panda-common` |
-| `panda-job` | `panda-infrastructure`、`panda-log-api` |
+| `panda-job-api` | `panda-common` |
+| `panda-job` | `panda-infrastructure`、`panda-job-api`、`panda-log-api` |
 | `panda-log-api` | `panda-common` |
-| `panda-log-core` | `panda-infrastructure`、`panda-job`、`panda-log-api` |
-| `panda-system-core` | `panda-infrastructure`、`panda-job`、`panda-log-api` |
-| `panda-file` | `panda-common`、`panda-infrastructure`、`panda-job`、`panda-log-api` |
-| `panda-bootstrap` | `panda-infrastructure`、`panda-system-core`、`panda-file`、`panda-job`、`panda-log-core` |
+| `panda-log-core` | `panda-infrastructure`、`panda-job-api`、`panda-log-api` |
+| `panda-system-api` | 无 |
+| `panda-system-core` | `panda-infrastructure`、`panda-system-api`、`panda-job-api`、`panda-log-api` |
+| `panda-file` | `panda-common`、`panda-infrastructure`、`panda-job-api`、`panda-log-api` |
+| `panda-bootstrap` | `panda-infrastructure`、`panda-system-api`、`panda-system-core`、`panda-file`、`panda-job`、`panda-log-core` |
 
 关键边界：`panda-job` 承载可复用的任务调度框架与任务管理，**不依赖业务域 core 模块**；
 `system-core` 不依赖 `panda-file` 存储实现；`log-core` 不依赖 `system-core` 实现类。
-跨模块能力通过 `com.panda.api` 命名空间下的中立契约调用（例如 dashboard 通过
-`LogAnalyticsApi` 读取日志统计）。`ModuleDependencyTest` 校验这组直接依赖。
+业务实现间通过独立 API 模块协作（例如 dashboard 通过 `LogAnalyticsApi` 读取日志统计）；
+只有启动模块组合具体业务实现。`ModuleDependencyTest` 校验直接依赖和业务实现包归属。
 
 ## 各模块职责
 
@@ -58,7 +62,7 @@ panda-boot/                         根 POM：版本、依赖管理、编译/too
 放：`com.panda.common.*` 包族——`exception`、`constant`、`entity`、`result`、`enums`、
 `annotations`、`jackson`、`namespace`、`util`、`validation`、`query`、`mapper`（跨业务模块复用的
 MapStruct 映射约定）。日志注解归 `panda-log-api`（`com.panda.api.log`），任务处理器契约与
-cron/保留期工具归 `panda-job`（`com.panda.job.framework`）。
+保留期工具归 `panda-job-api`；cron 实现留在 `panda-job`。
 第三方框架依赖一律 `optional`，不向依赖方传递。
 
 不放依赖基础设施内部组件的类型（`GlobalExceptionHandler`、`GlobalUserHolder`、审计字段监听器）、
@@ -74,14 +78,10 @@ HTTP 接口或业务 Mapper——这些归 `panda-infrastructure`。
 
 ### panda-modules/panda-system-core —— 系统领域与后台接口
 
-- 用户、角色、菜单、权限、字典、通知等系统领域实体、Mapper 与服务，统一在
-  `com.panda.system.*`（`controller`、`domain`、`mapper`、`service`、`security`、`websocket`、`support`）。
-- 后台入口在 `com.panda.system.controller`（`auth`、`dashboard`、`monitor` 子包），路由仍为 `/system/**`。
-- 认证应用逻辑 `SystemAuthService` 在 `com.panda.system.service.auth`。
-- 系统缓存业务实现 `SystemCacheService` 实现 `SystemCacheManagementApi`（契约在同模块）。
-- 系统与缓存监控、WebSocket 推送通道在 `com.panda.system.websocket.push`。
-- 账号版本身份校验适配器 `SystemSessionAccountValidatorImpl` 在 `com.panda.system.security.session`，
-  实现 infrastructure 的 `SystemSessionAccountValidator` 契约。
+- `interfaces.web` 和 `interfaces.websocket` 提供现有 HTTP 与 WebSocket 入口，HTTP 路由仍为 `/system/**`。
+- `application.service` 承载认证、权限、用户、字典、通知与监控用例。
+- `infrastructure.persistence.mapper` 承载 MyBatis-Flex Mapper，`infrastructure.security` 承载会话校验与框架适配。
+- `panda-system-api` 暴露框架无关的命名空间查询、缓存失效和监控契约；不暴露系统 CRUD 或 ORM 实体。
 - 通过 `com.panda.api.log` 契约与日志域协作：`LogActorProvider`、`LogPermissionRecorder`、
   `LoginLogRecorder`、`LoginLogQueryApi`、`LogAnalyticsApi`；dashboard 通过 `LogAnalyticsApi`
   读取审计统计，不依赖日志实现或 Mapper。
@@ -89,11 +89,9 @@ HTTP 接口或业务 Mapper——这些归 `panda-infrastructure`。
 
 ### panda-modules/panda-job —— 任务调度框架与任务管理
 
-放：任务处理器契约与注册表（`SystemJobHandler`、`SystemJobHandlerDefinition`、
-`SystemJobHandlerRegistry`）、`CronSupport`，以及任务管理业务（实体、Mapper、DTO/VO、
-服务、执行编排 `SystemJobRunner`、启动同步 `SystemJobRegistrar`、后台接口
-`SystemJobController`，均在 `com.panda.job.*`）。基于 db-scheduler 的实现
-（`DbSystemJobScheduler`、`SchedulerConfig`、`SystemJobTaskNames`）也在本模块。
+任务处理器与定义归 `panda-job-api`，业务模块只依赖该契约来注册处理器。
+`panda-job` 实现任务管理、执行与注册表。应用层通过 `SystemJobScheduler` 调度；
+`infrastructure.scheduling` 连接 db-scheduler 并处理启动同步，后台接口位于 `interfaces.web`。
 
 `DbSystemJobScheduler` 通过 `SchedulerClient` 以 `jobId` 为实例标识注册/重排/取消周期任务，
 并以一次性任务实现「手动立即执行」。它直接依赖底层 `Scheduler`（通过 `ObjectProvider`
@@ -103,12 +101,10 @@ API/登录日志清理处理器归 `panda-log-core`，OSS 健康检查处理器�
 
 ### panda-modules/panda-file —— 文件与对象存储业务
 
-放：OSS 配置、激活存储选择、健康检查、上传与 FileCenter 的控制器、实体、Mapper、
-DTO/VO、服务与存储实现，统一在 `com.panda.file.*`。
-`com.panda.file.storage` 是供应商中立契约与共用策略包，`com.panda.file.storage.local` 与
-`.s3` 分别提供 `LocalFilesystemStorageProvider` 与 `S3CompatibleStorageProvider`；
-厂商类型不泄漏到 SPI 签名。`StorageProviderRegistry` 按 `storageType()` 路由，
-配置与实现由普通 `@Configuration` 装配，bootstrap 只依赖本模块一个坐标。
+`interfaces.web` 提供 OSS 配置、上传与 FileCenter 入口；`application.service` 编排配置、
+激活、健康检查与文件用例。应用通过 `application.port` 下的存储接口调用供应商。
+`infrastructure.storage.local` 与 `.s3` 提供本地和 S3 适配器，供应商类型不进入端口签名。
+`StorageProviderRegistry` 按 `storageType()` 路由，默认装配保留两种实现。
 
 ### panda-bootstrap —— 应用装配层
 
@@ -120,21 +116,21 @@ MyBatis-Flex 在应用级以 `@MapperScan(basePackages = "com.panda", annotation
 
 ### 日志边界：采集、业务查询与 MySQL 存储
 
-参考 Panis 的职责分层，不引入租户，也不复制其 PostgreSQL 触发器/分区：
+参考 `panda-example` 的职责分层，保留现有 MySQL 表与迁移历史：
 
 - `log-api`：不可变 `record` 事件、封闭的 `LogEvent` 类型集合、`LogAuditApi`、
   数据变更历史与登录/统计等跨模块契约，`@ApiLog`/`@OperationLog` 注解，以及登录历史
   VO `com.panda.api.log.LoginLogVO`；不暴露 MyBatis、Spring、Servlet 或实体。
-- `log-core` 采集层（`com.panda.log.capture`）：结构化脱敏、操作/异常/API 采集
+- `log-core` 采集层（`interfaces.capture`、`interfaces.event`、`application.capture`）：结构化脱敏、操作/异常/API 采集
   （`ApiLogAspect`、`OperationLogAspect`、`ApiLogCompletionFilter`）、缓冲、虚拟消费者和降级；
   异常审计由 `ExceptionAuditListener` 订阅 `RequestExceptionEvent`（由 `panda-infrastructure`
   的 `GlobalExceptionHandler` 发布，基础设施不引用日志模块）完成。API 快照在请求线程
   完成脱敏后发布，不将 Method、Throwable、请求/响应或可变实体入队。
-- `log-core` 登录审计（`com.panda.log.login`）：`LoginLogAsyncWriter` 保留有界执行器、
+- `log-core` 登录审计（`application.login`）：`LoginLogAsyncWriter` 保留有界执行器、
   REQUIRES_NEW、token SHA-256 指纹与登出/踢下线顺序；`LoginLogEventListener` 订阅
   `SystemSessionEstablishedEvent`/`SystemSessionTerminatedEvent`，`system-core` 只提供
   `LogActorProvider`、`LogPermissionRecorder`、`LoginLogRecorder` 契约适配。
-- `log-core` 查询与维护（`com.panda.log.query` / `impl`）：旧 API/登录日志 CRUD、导出和权限，
+- `log-core` 查询与维护（`application.monitor`）：旧 API/登录日志 CRUD、导出数据和权限，
   以及新增审计查询、清理契约实现；通过 `LoginLogEnrichment` 等契约适配登录在线状态/字典。
 - `log-api` 中的中立契约（`com.panda.api.log`）：事件、查询、分页、统计与 `LogAnalyticsApi`；
   单次 `writeAll` 原子写入，默认 REQUIRED，存在业务事务时加入同一事务，失败必须传播。
@@ -143,8 +139,8 @@ MyBatis-Flex 在应用级以 `@MapperScan(basePackages = "com.panda", annotation
 
 `com.panda.log.store.mysql` 包通过普通 `@Configuration` 创建 `MysqlLogStorage`、
 `MysqlAuditLogStore` 与配置属性，并显式声明日志 Mapper 扫描范围。
-`MysqlLogStorage` 是唯一的日志存储实现，实现窄契约 `LogAnalyticsApi` 供 dashboard 调用；
-采集、审计与查询组件直接注入该具体类，不存在“存储缺席/多实现选择”的降级分支。
+`MysqlLogStorage` 是默认且唯一的日志存储实现。采集、审计和查询依赖 `application.port`
+下的存储端口，dashboard 继续通过 `LogAnalyticsApi` 读取统计。
 日志 Mapper 与审计 Mapper 由应用级 `@MapperScan` 统一注册，XML 与接口同包。
 Flyway 迁移仍由 bootstrap 统一管理。
 
@@ -327,18 +323,15 @@ WebSocket 等应用级配置；`application*.yaml`、日志配置、Flyway 迁�
    依赖 mybatis-flex 的 `BaseEntity`（雪花 ID 主键与审计字段）、`AdvancedQueryBuilder`
    （值类型 → `QueryWrapper`）以及 `AdvancedQueryConverter`（Spring `Converter`）
    属框架适配，归本模块 `com.panda.framework.*`。
-3. 跨模块系统能力？→ 在 `core` 模块的 `com.panda.api` 包定义中立契约并在同模块实现；
-   出现第二个消费模块时再拆分独立的 `-api` 模块（当前 `SystemCacheManagementApi` 在
-   `system-core` 内）。
+3. 跨模块能力？→ 在能力所属的 `*-api` 模块定义中立契约，在对应的业务实现模块提供实现。
 4. 用户/权限/字典/通知等系统领域与后台接口？→ `system-core`，控制器按 system 下的业务子包归位。
-5. 任务调度契约/注册表/cron 与任务管理、任务日志、后台接口？→ 均归 `panda-job`。
+5. 任务处理器契约？→ `panda-job-api`；任务管理、任务日志、注册表、调度引擎与后台接口？→ `panda-job`。
 6. 文件配置、上传、FileCenter 与存储实现？→ `panda-file`；系统与缓存监控？→ `system-core`。
 7. 存储契约/共用策略/具体 I/O（local/S3）？→ 统一归 `panda-file` 模块，按包区分接口与实现。
 8. 启动装配、环境配置、迁移或当前测试？→ `panda-bootstrap`。
 
-判定原则：**接口统一归 system 后台并保留业务子包，领域按所有权归 core，跨模块只依赖契约，
-调度框架与任务管理合并在 panda-job，业务处理器统一落 service.job，通用类型与框架适配分开，
-存储实现由启动层组合。**
+判定原则：**HTTP 路由归 system 后台，代码按业务所有权组织。入口调用应用用例；应用层通过端口调用
+可替换的存储与调度实现；跨模块依赖契约，具体实现由启动层组合。**
 
 ## 根包迁移与部署兼容性
 
@@ -356,8 +349,8 @@ Sa-Token 会话中存储的 `LoginUserVO` 使用 JSON 多态类型信息，已�
 
 后端按领域分为 `system-core`（用户、权限、字典、通知、认证与监控）、`log-core`（日志采集、
 查询与 MySQL 存储）、`panda-job`（调度框架、任务管理与 db-scheduler 实现）与 `panda-file`
-（文件业务与 local/S3 存储实现）。跨模块只依赖 `com.panda.api` 下的中立契约；
-存储与调度实现已并入所属模块，不再有 plugin 聚合层、SPI 可插拔机制或条件装配开关。
+（文件业务与 local/S3 存储实现）。跨业务模块依赖各自的 API 契约；
+默认装配保持 MySQL、MyBatis-Flex、db-scheduler、local/S3，不引入示例的外部插件发现机制。
 
 全量回归：`mvn -pl panda-bootstrap -am test`。
 

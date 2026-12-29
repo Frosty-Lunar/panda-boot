@@ -1,17 +1,17 @@
 package com.panda.service.impl;
 
-import com.panda.file.service.impl.FileUploadServiceImpl;
+import com.panda.file.application.service.impl.FileUploadServiceImpl;
 import cn.idev.excel.FastExcel;
 import com.panda.common.exception.BusinessException;
 import com.panda.file.domain.dto.file.FileUploadDTO;
 import com.panda.file.domain.vo.file.FileUploadVO;
-import com.panda.file.service.ActiveStorageService;
-import com.panda.file.storage.ObjectStorageConfigAccessor;
-import com.panda.file.storage.ObjectStorageRuntimeConfig;
-import com.panda.file.storage.StorageProvider;
-import com.panda.file.storage.StorageProviderRegistry;
-import com.panda.file.storage.StorageWriteRequest;
-import com.panda.file.storage.StorageWriteResult;
+import com.panda.file.application.service.ActiveStorageService;
+import com.panda.file.application.storage.ObjectStorageConfigAccessor;
+import com.panda.file.domain.storage.ObjectStorageRuntimeConfig;
+import com.panda.file.application.port.StorageProvider;
+import com.panda.file.application.storage.StorageProviderRegistry;
+import com.panda.file.domain.storage.StorageWriteRequest;
+import com.panda.file.domain.storage.StorageWriteResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

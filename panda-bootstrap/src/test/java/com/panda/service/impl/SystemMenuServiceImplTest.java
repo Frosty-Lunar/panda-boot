@@ -1,6 +1,6 @@
 package com.panda.service.impl;
 
-import com.panda.system.service.impl.SystemMenuServiceImpl;
+import com.panda.system.application.service.impl.SystemMenuServiceImpl;
 import com.panda.common.constant.CommonConstant;
 import com.panda.common.constant.CommonStatusEnum;
 import com.panda.common.constant.MenuTypeEnum;
@@ -8,10 +8,10 @@ import com.panda.common.exception.BusinessException;
 import com.panda.system.domain.dto.menu.AddSystemMenuDTO;
 import com.panda.system.domain.dto.menu.UpdateSystemMenuDTO;
 import com.panda.system.domain.entity.SystemMenu;
-import com.panda.system.service.SystemCacheInvalidationService;
-import com.panda.system.service.SystemCacheService;
-import com.panda.system.service.SystemRoleMenuService;
-import com.panda.system.service.SystemRoleService;
+import com.panda.system.application.service.SystemCacheInvalidationService;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.SystemRoleMenuService;
+import com.panda.system.application.service.SystemRoleService;
 import com.mybatisflex.core.query.QueryCondition;
 import com.mybatisflex.core.query.QueryWrapper;
 import org.junit.jupiter.api.BeforeEach;

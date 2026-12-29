@@ -1,10 +1,10 @@
 package com.panda.dal.dto.monitor;
 
-import com.panda.log.domain.dto.monitor.apilog.ApiLogExportDTO;
-import com.panda.log.domain.dto.monitor.apilog.ApiLogQueryDTO;
+import com.panda.log.application.monitor.dto.apilog.ApiLogExportDTO;
+import com.panda.log.application.monitor.dto.apilog.ApiLogQueryDTO;
 import com.panda.system.domain.dto.monitor.onlineuser.OnlineUserQueryDTO;
-import com.panda.log.domain.dto.monitor.loginlog.LoginLogExportDTO;
-import com.panda.log.domain.dto.monitor.loginlog.LoginLogQueryDTO;
+import com.panda.log.application.monitor.dto.loginlog.LoginLogExportDTO;
+import com.panda.log.application.monitor.dto.loginlog.LoginLogQueryDTO;
 import com.panda.common.util.ValidationUtils;
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;

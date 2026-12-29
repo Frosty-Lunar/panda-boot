@@ -1,7 +1,7 @@
 package com.panda.websocket.push;
 
-import com.panda.system.websocket.push.MonitorTopicAuthorizer;
-import com.panda.system.websocket.push.MonitorTopic;
+import com.panda.system.interfaces.websocket.push.MonitorTopicAuthorizer;
+import com.panda.system.interfaces.websocket.push.MonitorTopic;
 import com.panda.security.auth.SystemSessionManager;
 import cn.dev33.satoken.stp.StpLogic;
 import com.panda.security.auth.StpSystem;

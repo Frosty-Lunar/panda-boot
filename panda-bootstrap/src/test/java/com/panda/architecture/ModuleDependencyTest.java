@@ -1,33 +1,5 @@
 package com.panda.architecture;
 
-import com.panda.log.job.LoginLogCleanJobHandler;
-import com.panda.log.job.ApiLogCleanJobHandler;
-import com.panda.job.service.job.SystemJobRunner;
-import com.panda.job.service.job.SystemJobRegistrar;
-import com.panda.job.service.job.JobLogCleanJobHandler;
-import com.panda.job.service.impl.SystemJobServiceImpl;
-import com.panda.job.service.impl.SystemJobLogServiceImpl;
-import com.panda.job.service.SystemJobService;
-import com.panda.job.service.SystemJobLogService;
-import com.panda.job.domain.entity.SystemJobLog;
-import com.panda.job.domain.entity.SystemJob;
-import com.panda.job.controller.SystemJobController;
-import com.panda.file.storage.StorageProviderRegistry;
-import com.panda.file.service.job.OssHealthCheckJobHandler;
-import com.panda.file.service.impl.SystemOssConfigServiceImpl;
-import com.panda.file.service.impl.ObjectStorageHealthServiceImpl;
-import com.panda.file.service.impl.FileUploadServiceImpl;
-import com.panda.file.service.impl.FileCenterServiceImpl;
-import com.panda.file.service.impl.ActiveStorageServiceImpl;
-import com.panda.file.service.SystemOssConfigService;
-import com.panda.file.service.ObjectStorageHealthService;
-import com.panda.file.service.FileUploadService;
-import com.panda.file.service.FileCenterService;
-import com.panda.file.service.ActiveStorageService;
-import com.panda.file.domain.entity.SystemOssConfig;
-import com.panda.file.controller.SystemOssConfigController;
-import com.panda.file.controller.FileUploadController;
-import com.panda.file.controller.FileCenterController;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -83,8 +55,11 @@ class ModuleDependencyTest {
         INTERNAL_DEPENDENCIES.put("panda-infrastructure", Set.of(
                 "panda-common"
         ));
+        INTERNAL_DEPENDENCIES.put("panda-modules/panda-job-api", Set.of("panda-common"));
+        INTERNAL_DEPENDENCIES.put("panda-modules/panda-system-api", Set.of());
         INTERNAL_DEPENDENCIES.put("panda-modules/panda-job", Set.of(
                 "panda-infrastructure",
+                "panda-job-api",
                 "panda-log-api"
         ));
         // 契约中的查询条件参数复用 panda-common 的纯值类型 AdvancedQuery，不引入具体实现
@@ -93,18 +68,19 @@ class ModuleDependencyTest {
         ));
         INTERNAL_DEPENDENCIES.put("panda-modules/panda-log-core", Set.of(
                 "panda-infrastructure",
-                "panda-job",
+                "panda-job-api",
                 "panda-log-api"
         ));
         INTERNAL_DEPENDENCIES.put("panda-modules/panda-file", Set.of(
                 "panda-common",
                 "panda-infrastructure",
-                "panda-job",
+                "panda-job-api",
                 "panda-log-api"
         ));
         INTERNAL_DEPENDENCIES.put("panda-modules/panda-system-core", Set.of(
+                "panda-system-api",
                 "panda-infrastructure",
-                "panda-job",
+                "panda-job-api",
                 "panda-log-api"
         ));
         INTERNAL_DEPENDENCIES.put("panda-bootstrap", Set.of(
@@ -112,6 +88,7 @@ class ModuleDependencyTest {
                 "panda-file",
                 "panda-job",
                 "panda-log-core",
+                "panda-system-api",
                 "panda-system-core"
         ));
     }
@@ -122,7 +99,6 @@ class ModuleDependencyTest {
 
     @Test
     void declaredInternalDependenciesMatchArchitecture() throws IOException {
-        List<String> violations = new ArrayList<>();
         for (Map.Entry<String, Set<String>> module : INTERNAL_DEPENDENCIES.entrySet()) {
             Path pom = MODULES_ROOT.resolve(module.getKey()).resolve("pom.xml");
             assertTrue(Files.exists(pom), "模块 POM 不存在: " + pom);
@@ -132,74 +108,15 @@ class ModuleDependencyTest {
                     () -> "模块 " + module.getKey() + " 的内部依赖与架构约定不一致，"
                             + "修改 POM 依赖后需同步更新 ModuleDependencyTest 与 ARCHITECTURE.md。");
         }
-        assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
     }
 
     @Test
-    void extractedCoreOwnersMustNotReappearInSystemCore() {
-        Path systemCoreSources = MODULES_ROOT.resolve(
-                "panda-modules/panda-system-core/src/main/java");
-        List<String> violations = new ArrayList<>();
-        for (String extractedPath : List.of(
-                "com/panda/controller/system/FileCenterController.java",
-                "com/panda/controller/system/FileUploadController.java",
-                "com/panda/controller/system/SystemOssConfigController.java",
-                "com/panda/controller/system/SystemJobController.java",
-                "com/panda/service/system/ActiveStorageService.java",
-                "com/panda/service/system/FileCenterService.java",
-                "com/panda/service/system/FileUploadService.java",
-                "com/panda/service/system/ObjectStorageHealthService.java",
-                "com/panda/service/system/SystemJobLogService.java",
-                "com/panda/service/system/SystemJobService.java",
-                "com/panda/service/system/SystemOssConfigService.java",
-                "com/panda/service/system/impl/ActiveStorageServiceImpl.java",
-                "com/panda/service/system/impl/FileCenterServiceImpl.java",
-                "com/panda/service/system/impl/FileUploadServiceImpl.java",
-                "com/panda/service/system/impl/ObjectStorageHealthServiceImpl.java",
-                "com/panda/service/system/impl/SystemJobLogServiceImpl.java",
-                "com/panda/service/system/impl/SystemJobServiceImpl.java",
-                "com/panda/service/system/impl/SystemOssConfigServiceImpl.java",
-                "com/panda/service/system/job/JobLogCleanJobHandler.java",
-                "com/panda/service/system/job/SystemJobRegistrar.java",
-                "com/panda/service/system/job/SystemJobRunner.java",
-                "com/panda/dal/entity/system/SystemJob.java",
-                "com/panda/dal/entity/system/SystemJobLog.java",
-                "com/panda/dal/entity/system/SystemOssConfig.java",
-                "com/panda/service/system/job/OssHealthCheckJobHandler.java",
-                "com/panda/service/system/storage/StorageProviderRegistry.java")) {
-            if (Files.exists(systemCoreSources.resolve(extractedPath))) {
-                violations.add("panda-system-core 中重新出现了已拆分文件: " + extractedPath);
-            }
-        }
-        for (String relativeDirectory : List.of(
-                "com/panda/dal/dto/system/file",
-                "com/panda/dal/dto/system/filecenter",
-                "com/panda/dal/dto/system/oss",
-                "com/panda/dal/dto/system/job",
-                "com/panda/dal/vo/system/file",
-                "com/panda/dal/vo/system/filecenter",
-                "com/panda/dal/vo/system/oss",
-                "com/panda/dal/vo/system/job")) {
-            Path directory = systemCoreSources.resolve(relativeDirectory);
-            if (Files.exists(directory)) {
-                try (Stream<Path> files = Files.walk(directory)) {
-                    files.filter(path -> path.toString().endsWith(".java"))
-                            .forEach(path -> violations.add(
-                                    "panda-system-core 中重新出现了已拆分领域类型: "
-                                            + systemCoreSources.relativize(path)));
-                } catch (IOException e) {
-                    throw new IllegalStateException("读取已拆分目录失败: " + directory, e);
-                }
-            }
-        }
-        assertTrue(violations.isEmpty(), () -> String.join("\n", violations));
-    }
-
-    @Test
-    void extractedModulesOwnTheirJavaNamespacesAndSourcePaths() throws IOException {
+    void businessImplementationsOwnTheirJavaNamespacesAndSourcePaths() throws IOException {
         Map<String, String> roots = Map.of(
-                "panda-log-core", "com.panda",
-                "panda-file", "com.panda");
+                "panda-system-core", "com.panda.system",
+                "panda-job", "com.panda.job",
+                "panda-log-core", "com.panda.log",
+                "panda-file", "com.panda.file");
         for (var module : roots.entrySet()) {
             Path sourceRoot = MODULES_ROOT.resolve("panda-modules/")
                     .resolve(module.getKey()).resolve("src/main/java");
@@ -235,7 +152,9 @@ class ModuleDependencyTest {
     /**
      * 纯模块允许的第三方纯工具库前缀（无容器/组件扫描副作用），按模块声明。
      */
-    private static final Map<String, Set<String>> ALLOWED_LIBRARY_IMPORT_PREFIXES = Map.of();
+    private static final Map<String, Set<String>> ALLOWED_LIBRARY_IMPORT_PREFIXES = Map.of(
+            "panda-modules/panda-job-api", Set.of("import cn.hutool.core.util.StrUtil;")
+    );
 
     /**
      * 纯契约模块不得引入运行时框架。panda-common 已承载 com.panda.common.* 公共类型
@@ -245,7 +164,9 @@ class ModuleDependencyTest {
     @Test
     void apiContractsMustNotImportRuntimeFrameworks() throws IOException {
         Set<String> pureModules = Set.of(
-                "panda-modules/panda-log-api"
+                "panda-modules/panda-job-api",
+                "panda-modules/panda-log-api",
+                "panda-modules/panda-system-api"
         );
         List<String> violations = new ArrayList<>();
         for (String module : pureModules) {
@@ -271,6 +192,8 @@ class ModuleDependencyTest {
                                 || importLine.startsWith("import lombok.")
                                 || importLine.startsWith("import com.panda.common.")
                                 || importLine.startsWith("import com.panda.api.")
+                                || importLine.startsWith("import com.panda.job.framework.")
+                                || importLine.startsWith("import com.panda.system.api.")
                                 || importLine.startsWith("import com.panda.log.api.")
                                 || importLine.startsWith("import com.panda.service.")) {
                             continue;

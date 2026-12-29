@@ -1,9 +1,9 @@
 package com.panda.mapper;
 
 import com.mybatisflex.core.query.QueryWrapper;
-import com.panda.system.mapper.SystemNotificationTargetMapper;
-import com.panda.system.mapper.SystemUserNotificationMapper;
-import com.panda.system.mapper.SystemUserUiPreferenceMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemNotificationTargetMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemUserNotificationMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemUserUiPreferenceMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

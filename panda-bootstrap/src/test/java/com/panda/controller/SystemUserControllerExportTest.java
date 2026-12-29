@@ -1,6 +1,6 @@
 package com.panda.controller;
 
-import com.panda.system.controller.SystemUserController;
+import com.panda.system.interfaces.web.SystemUserController;
 import com.panda.system.domain.dto.user.QuerySystemUserDTO;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;

@@ -1,14 +1,14 @@
 package com.panda.service.impl;
 
-import com.panda.system.service.impl.SystemDictTypeServiceImpl;
+import com.panda.system.application.service.impl.SystemDictTypeServiceImpl;
 import com.panda.common.constant.CommonStatusEnum;
 import com.panda.common.exception.BusinessException;
 import com.panda.system.domain.dto.dict.AddSystemDictTypeDTO;
 import com.panda.system.domain.dto.dict.UpdateSystemDictTypeDTO;
 import com.panda.system.domain.entity.SystemDictType;
-import com.panda.system.mapper.SystemDictItemMapper;
-import com.panda.system.service.SystemCacheInvalidationService;
-import com.panda.system.service.SystemCacheService;
+import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
+import com.panda.system.application.service.SystemCacheInvalidationService;
+import com.panda.system.application.service.SystemCacheService;
 import com.mybatisflex.core.query.QueryCondition;
 import com.mybatisflex.core.query.QueryWrapper;
 import org.junit.jupiter.api.BeforeEach;

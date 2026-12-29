@@ -1,7 +1,7 @@
 package com.panda.config;
 
 import com.panda.common.namespace.ProductNamespace;
-import com.panda.system.service.SystemConfigService;
+import com.panda.system.api.config.ProductNamespaceConfigReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -21,14 +21,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class SystemConfigNamespaceInitializer implements ApplicationRunner {
 
-    private final SystemConfigService systemConfigService;
+    private final ProductNamespaceConfigReader productNamespaceConfigReader;
 
     @Override
     public void run(ApplicationArguments args) {
         String configured;
         try {
             // 启动装载直接读库，避免命中上一轮进程遗留的二级缓存旧值。
-            configured = systemConfigService.find(SystemConfigService.PRODUCT_NAMESPACE)
+            configured = productNamespaceConfigReader.findProductNamespace()
                     .orElse(ProductNamespace.DEFAULT);
         } catch (RuntimeException exception) {
             log.warn("读取产品命名空间配置失败，使用默认值: {}", ProductNamespace.DEFAULT, exception);

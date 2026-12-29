@@ -1,15 +1,15 @@
 package com.panda.service;
 
-import com.panda.system.service.SystemCacheService;
-import com.panda.system.service.DictCacheService;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.DictCacheService;
 import com.panda.common.constant.CacheConstant;
 import com.panda.common.constant.DictTypeConstants;
 import com.panda.framework.cache.BusinessCacheStore;
 import com.panda.framework.cache.CacheProperties;
-import com.panda.system.service.cache.SystemBusinessCacheTypes;
+import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import com.panda.system.domain.vo.dict.DictDataVO;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
-import com.panda.system.mapper.SystemDictItemMapper;
+import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

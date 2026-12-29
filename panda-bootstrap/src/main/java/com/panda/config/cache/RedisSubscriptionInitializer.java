@@ -1,7 +1,7 @@
 package com.panda.config.cache;
 
 import com.panda.security.auth.AuthenticationRevocationCoordinator;
-import com.panda.system.service.SystemCacheService;
+import com.panda.system.api.cache.SystemCacheInvalidationApi;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -27,17 +27,17 @@ import java.nio.charset.StandardCharsets;
 public class RedisSubscriptionInitializer implements ApplicationRunner {
 
     private final RedisMessageListenerContainer cacheInvalidationListenerContainer;
-    private final SystemCacheService systemCacheService;
+    private final SystemCacheInvalidationApi systemCacheInvalidationApi;
     private final AuthenticationRevocationCoordinator authenticationRevocationCoordinator;
 
     @Override
     public void run(ApplicationArguments args) {
         RedisMessageListenerContainer container = cacheInvalidationListenerContainer;
         container.addMessageListener(
-                (message, pattern) -> systemCacheService.handleInvalidationMessage(
+                (message, pattern) -> systemCacheInvalidationApi.handleInvalidationMessage(
                         new String(message.getBody(), StandardCharsets.UTF_8)
                 ),
-                new ChannelTopic(systemCacheService.getInvalidationChannel())
+                new ChannelTopic(systemCacheInvalidationApi.getInvalidationChannel())
         );
         container.addMessageListener(
                 (message, pattern) -> authenticationRevocationCoordinator.handleMessage(

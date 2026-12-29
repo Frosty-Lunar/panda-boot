@@ -1,13 +1,13 @@
 package com.panda.service.impl;
 
-import com.panda.file.service.impl.ObjectStorageHealthServiceImpl;
+import com.panda.file.application.service.impl.ObjectStorageHealthServiceImpl;
 import com.panda.common.exception.BusinessException;
 import com.panda.file.domain.vo.oss.OssHealthCheckVO;
-import com.panda.file.storage.ObjectStorageConfigAccessor;
-import com.panda.file.storage.ObjectStorageRuntimeConfig;
-import com.panda.file.storage.StorageProvider;
-import com.panda.file.storage.StorageProviderException;
-import com.panda.file.storage.StorageProviderRegistry;
+import com.panda.file.application.storage.ObjectStorageConfigAccessor;
+import com.panda.file.domain.storage.ObjectStorageRuntimeConfig;
+import com.panda.file.application.port.StorageProvider;
+import com.panda.file.application.port.StorageProviderException;
+import com.panda.file.application.storage.StorageProviderRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

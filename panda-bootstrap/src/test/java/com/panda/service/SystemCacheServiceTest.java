@@ -1,6 +1,6 @@
 package com.panda.service;
 
-import com.panda.system.service.SystemCacheService;
+import com.panda.system.application.service.SystemCacheService;
 import com.panda.framework.cache.BusinessCacheStore;
 import com.panda.framework.cache.BusinessCacheType;
 import com.panda.framework.cache.CacheProperties;

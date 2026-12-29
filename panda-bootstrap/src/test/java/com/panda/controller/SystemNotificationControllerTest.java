@@ -1,11 +1,11 @@
 package com.panda.controller;
 
-import com.panda.system.controller.SystemNotificationController;
+import com.panda.system.interfaces.web.SystemNotificationController;
 import com.panda.system.domain.dto.notification.PageMyNotificationDTO;
 import com.panda.security.auth.StpSystem;
-import com.panda.system.service.SystemNotificationService;
-import com.panda.system.service.SystemRoleService;
-import com.panda.system.service.UserNotificationService;
+import com.panda.system.application.service.SystemNotificationService;
+import com.panda.system.application.service.SystemRoleService;
+import com.panda.system.application.service.UserNotificationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;

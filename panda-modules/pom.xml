@@ -13,7 +13,9 @@
     <modules>
         <module>panda-log-api</module>
         <module>panda-log-core</module>
+        <module>panda-system-api</module>
         <module>panda-system-core</module>
+        <module>panda-job-api</module>
         <module>panda-job</module>
         <module>panda-file</module>
     </modules>

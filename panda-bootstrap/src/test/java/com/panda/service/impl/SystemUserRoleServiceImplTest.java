@@ -1,10 +1,10 @@
 package com.panda.service.impl;
 
-import com.panda.system.service.impl.SystemUserRoleServiceImpl;
+import com.panda.system.application.service.impl.SystemUserRoleServiceImpl;
 import com.panda.common.constant.CacheConstant;
 import com.panda.system.domain.entity.SystemUserRole;
-import com.panda.system.service.SystemCacheService;
-import com.panda.system.service.cache.SystemBusinessCacheTypes;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;

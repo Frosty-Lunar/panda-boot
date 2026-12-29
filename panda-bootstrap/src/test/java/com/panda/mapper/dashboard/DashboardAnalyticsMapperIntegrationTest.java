@@ -1,6 +1,6 @@
 package com.panda.mapper.dashboard;
 
-import com.panda.system.mapper.dashboard.DashboardAnalyticsMapper;
+import com.panda.system.infrastructure.persistence.mapper.dashboard.DashboardAnalyticsMapper;
 import com.panda.system.domain.vo.dashboard.AnalysisOverviewStatsVO;
 import com.panda.log.store.mysql.MysqlLogAnalyticsMapper;
 import java.time.LocalDate;

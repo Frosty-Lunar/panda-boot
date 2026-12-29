@@ -1,8 +1,8 @@
 package com.panda.storage;
 
-import com.panda.file.storage.ObjectStorageConfigAccessor;
+import com.panda.file.application.storage.ObjectStorageConfigAccessor;
 import com.panda.file.domain.entity.SystemOssConfig;
-import com.panda.file.service.SystemOssConfigService;
+import com.panda.file.application.service.SystemOssConfigService;
 import org.junit.jupiter.api.Test;
 import com.panda.common.exception.BusinessException;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,7 +21,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import com.panda.file.storage.ObjectStorageRuntimeConfig;
+import com.panda.file.domain.storage.ObjectStorageRuntimeConfig;
 
 @ExtendWith(MockitoExtension.class)
 class ObjectStorageConfigAccessorTest {
