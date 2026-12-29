@@ -1,0 +1,81 @@
+server:
+  port: 8888
+  tomcat:
+    # 被拒的超大请求允许继续读取的上限：默认 2MB 太小时客户端会收到连接重置而非友好 400
+    max-swallow-size: 10MB
+
+spring:
+  application:
+    name: panda-boot
+  profiles:
+    active: local
+  servlet:
+    multipart:
+      max-file-size: 30MB
+      # 请求总大小需大于单文件上限：multipart 边界、其他表单字段都计入总量
+      max-request-size: 40MB
+  # JDK 27 虚拟线程支持
+  threads:
+    virtual:
+      enabled: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # 迁移使用独立 JDBC 连接（同一库的账号），不经过 Druid 连接池：
+    # wall 防火墙会拦截 PREPARE/EXECUTE 等语句，而幂等迁移依赖它们做条件 DDL。
+    url: ${spring.datasource.druid.url}
+    user: ${spring.datasource.druid.username}
+    password: ${spring.datasource.druid.password}
+
+# 定时任务调度引擎（db-scheduler）
+db-scheduler:
+  enabled: true
+  # MySQL/MariaDB 使用无时区 TIMESTAMP，必须按 UTC 传输时间戳
+  always-persist-timestamp-in-utc: true
+  table-name: scheduled_tasks
+  threads: 10
+  polling-interval: 10s
+
+panda:
+  log:
+    # 业务(com.panda)日志级别：DEBUG 时 trace.log 生效
+    biz-level: INFO
+    # Mapper SQL 日志级别：DEBUG 时 sql.log 生效（会打印绑定参数，生产保持 INFO）
+    sql-level: INFO
+    buffer:
+      capacity: 10000
+      batch-size: 500
+      flush-interval: 200ms
+      shutdown-timeout: 5s
+
+management:
+  server:
+    # 运维端点仅本机回环可达；Web 端点已整体关闭（见下），监听段保留一条配置即可恢复。
+    address: 127.0.0.1
+    port: 8889
+  endpoints:
+    web:
+      exposure:
+        # 系统监控摘要由业务接口在服务端读取 MeterRegistry 聚合，前端不再直连 Actuator；
+        # 临时排障需要时，把 health,info,metrics 加回即可。
+        include: ""
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+# springdoc-openapi项目配置
+springdoc:
+  swagger-ui:
+    enabled: false
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  api-docs:
+    enabled: false
+    path: /v3/api-docs
+  group-configs:
+    - group: '系统后台接口'
+      paths-to-match:
+        - '/system/**'
+      packages-to-scan:
+        - com.panda.controller

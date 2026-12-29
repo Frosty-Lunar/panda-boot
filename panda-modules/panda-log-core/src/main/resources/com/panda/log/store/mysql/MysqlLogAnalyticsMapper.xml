@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.panda.log.store.mysql.MysqlLogAnalyticsMapper">
+    <select id="overview" resultType="com.panda.log.store.mysql.MysqlLogAnalyticsMapper$OverviewRow">
+        SELECT
+            (SELECT COUNT(*) FROM system_api_log) AS visitTotal,
+            (SELECT COUNT(*) FROM system_api_log
+                WHERE create_time &gt;= #{todayStart} AND create_time &lt; #{tomorrowStart}) AS visitToday,
+            (SELECT COUNT(*) FROM system_login_log WHERE login_status = 1) AS loginTotal,
+            (SELECT COUNT(*) FROM system_login_log
+                WHERE login_status = 1 AND login_time &gt;= #{todayStart} AND login_time &lt; #{tomorrowStart}) AS loginToday
+    </select>
+</mapper>

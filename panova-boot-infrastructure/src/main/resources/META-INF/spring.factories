@@ -1,1 +1,0 @@
-org.springframework.boot.EnvironmentPostProcessor=cn.zclabs.panova.infrastructure.PluginDefaults

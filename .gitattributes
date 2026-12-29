@@ -1,0 +1,9 @@
+.gitattributes text eol=lf
+.gitignore text eol=lf
+*.java text eol=lf
+*.xml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.list text eol=lf
+*.json text eol=lf
+panda-bootstrap/src/main/resources/db/migration/*.sql text eol=lf

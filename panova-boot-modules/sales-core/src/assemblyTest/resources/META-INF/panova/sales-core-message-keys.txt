@@ -1,2 +1,0 @@
-code.rule.sales.order
-data-resource.sales.order

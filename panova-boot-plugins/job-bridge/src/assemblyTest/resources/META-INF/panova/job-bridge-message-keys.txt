@@ -1,3 +1,0 @@
-data-resource.job.execution
-data-resource.job.executor
-data-resource.job.task

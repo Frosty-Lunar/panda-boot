@@ -1,0 +1,95 @@
+package com.panda.controller;
+
+import cn.dev33.satoken.annotation.SaCheckPermission;
+import com.panda.system.controller.auth.SystemAuthController;
+import com.panda.system.controller.auth.SystemUiPreferenceController;
+import com.panda.system.controller.auth.SystemUserViewTemplateController;
+import com.panda.system.controller.auth.SystemViewColumnMetaController;
+import com.panda.system.controller.dashboard.DashboardController;
+import com.panda.log.controller.monitor.log.AuditLogController;
+import com.panda.system.controller.monitor.CacheMonitorController;
+import com.panda.log.controller.monitor.log.SystemApiLogController;
+import com.panda.log.controller.monitor.log.SystemLoginLogController;
+import com.panda.system.controller.monitor.SystemMonitorController;
+import com.panda.system.controller.monitor.SystemOnlineUserController;
+import com.panda.file.controller.FileCenterController;
+import com.panda.file.controller.FileUploadController;
+import com.panda.system.controller.SystemDictItemController;
+import com.panda.system.controller.SystemDictTypeController;
+import com.panda.job.controller.SystemJobController;
+import com.panda.system.controller.SystemMenuController;
+import com.panda.system.controller.SystemNotificationController;
+import com.panda.file.controller.SystemOssConfigController;
+import com.panda.system.controller.SystemPermissionController;
+import com.panda.system.controller.SystemRoleController;
+import com.panda.system.controller.SystemUserController;
+import com.panda.security.auth.StpSystem;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class SystemControllerRouteTest {
+
+    private static final Map<Class<?>, String> ROUTES = Map.ofEntries(
+            Map.entry(SystemAuthController.class, "/system/auth"),
+            Map.entry(SystemUiPreferenceController.class, "/system/auth/preferences"),
+            Map.entry(SystemUserViewTemplateController.class, "/system/view-templates"),
+            Map.entry(SystemViewColumnMetaController.class, "/system/view-columns"),
+            Map.entry(DashboardController.class, "/system/dashboard"),
+            Map.entry(AuditLogController.class, "/system/monitor/audit-log"),
+            Map.entry(CacheMonitorController.class, "/system/monitor/cache"),
+            Map.entry(SystemApiLogController.class, "/system/monitor/api-log"),
+            Map.entry(SystemLoginLogController.class, "/system/monitor/login-log"),
+            Map.entry(SystemMonitorController.class, "/system/monitor/system"),
+            Map.entry(SystemOnlineUserController.class, "/system/monitor/online-session"),
+            Map.entry(FileCenterController.class, "/system/file-center"),
+            Map.entry(FileUploadController.class, "/system/file"),
+            Map.entry(SystemDictItemController.class, "/system/dict-item"),
+            Map.entry(SystemDictTypeController.class, "/system/dict-type"),
+            Map.entry(SystemJobController.class, "/system/job"),
+            Map.entry(SystemMenuController.class, "/system/menu"),
+            Map.entry(SystemNotificationController.class, "/system/notification"),
+            Map.entry(SystemOssConfigController.class, "/system/oss-config"),
+            Map.entry(SystemPermissionController.class, "/system/permission"),
+            Map.entry(SystemRoleController.class, "/system/role"),
+            Map.entry(SystemUserController.class, "/system/users")
+    );
+
+    @Test
+    void backendControllersExposeOnlyTheirCanonicalSystemRoute() {
+        ROUTES.forEach((controller, expectedRoute) -> {
+            assertTrue(
+                    java.util.List.of("com.panda.system.controller", "com.panda.file.controller",
+                            "com.panda.job.controller", "com.panda.log.controller").stream()
+                            .anyMatch(prefix -> controller.getPackageName().equals(prefix)
+                                    || controller.getPackageName().startsWith(prefix + ".")));
+            RequestMapping mapping = controller.getAnnotation(RequestMapping.class);
+            assertNotNull(mapping, controller.getSimpleName());
+            assertArrayEquals(new String[]{expectedRoute}, mapping.value(), controller.getSimpleName());
+            assertEquals(0, mapping.path().length, controller.getSimpleName() + " must not add route aliases");
+        });
+    }
+
+    @Test
+    void backendPermissionAnnotationsUseOnlyTheSystemLoginContext() {
+        ROUTES.keySet().forEach(controller -> {
+            SaCheckPermission classPermission = controller.getAnnotation(SaCheckPermission.class);
+            if (classPermission != null) {
+                assertEquals(StpSystem.LOGIN_TYPE, classPermission.type(), controller.getSimpleName());
+            }
+            for (var method : controller.getDeclaredMethods()) {
+                SaCheckPermission permission = method.getAnnotation(SaCheckPermission.class);
+                if (permission != null) {
+                    assertEquals(StpSystem.LOGIN_TYPE, permission.type(),
+                            controller.getSimpleName() + "." + method.getName());
+                }
+            }
+        });
+    }
+}
