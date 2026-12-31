@@ -1,6 +1,6 @@
 package com.panda.config.persistence;
 
-import com.panda.framework.entity.BaseEntity;
+import com.panda.framework.entity.BaseDO;
 import com.panda.common.listener.MybatisInsertListener;
 import com.panda.common.listener.MybatisUpdateListener;
 import com.mybatisflex.core.FlexGlobalConfig;
@@ -15,8 +15,8 @@ public class MyBatisFlexConfiguration {
         MybatisInsertListener mybatisInsertListener = new MybatisInsertListener();
         MybatisUpdateListener mybatisUpdateListener = new MybatisUpdateListener();
         FlexGlobalConfig config = FlexGlobalConfig.getDefaultConfig();
-        //设置BaseEntity类启用
-        config.registerInsertListener(mybatisInsertListener, BaseEntity.class);
-        config.registerUpdateListener(mybatisUpdateListener, BaseEntity.class);
+        //设置BaseDO类启用
+        config.registerInsertListener(mybatisInsertListener, BaseDO.class);
+        config.registerUpdateListener(mybatisUpdateListener, BaseDO.class);
     }
 }

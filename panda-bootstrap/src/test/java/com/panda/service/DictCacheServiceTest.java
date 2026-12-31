@@ -9,7 +9,7 @@ import com.panda.framework.cache.CacheProperties;
 import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import com.panda.system.domain.vo.dict.DictDataVO;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
+import com.panda.system.domain.repository.SystemDictItemRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 class DictCacheServiceTest {
 
     @Mock
-    private SystemDictItemMapper systemDictItemMapper;
+    private SystemDictItemRepository systemDictItemRepository;
     @Mock
     private SystemCacheService systemCacheService;
     @Mock
@@ -39,14 +39,14 @@ class DictCacheServiceTest {
 
     @BeforeEach
     void setUp() {
-        dictCacheService = new DictCacheService(systemDictItemMapper, systemCacheService);
+        dictCacheService = new DictCacheService(systemDictItemRepository, systemCacheService);
     }
 
     @Test
     void blankTypeCodeReturnsEmptyWithoutReadingTheSharedCache() {
         assertEquals(List.of(), dictCacheService.getDictDataList(" "));
 
-        verifyNoInteractions(systemCacheService, systemDictItemMapper);
+        verifyNoInteractions(systemCacheService, systemDictItemRepository);
     }
 
     @Test
@@ -58,11 +58,11 @@ class DictCacheServiceTest {
                 eq(CacheConstant.CACHE_TTL_EXTRA_LONG),
                 any()
         )).thenAnswer(invocation -> invocation.getArgument(2, SystemCacheService.Loader.class).load());
-        when(systemDictItemMapper.selectEnabledByTypeCode(DictTypeConstants.LOGIN_STATUS)).thenReturn(List.of());
+        when(systemDictItemRepository.listEnabledByTypeCode(DictTypeConstants.LOGIN_STATUS)).thenReturn(List.of());
 
         assertEquals(List.of(), dictCacheService.getDictDataList(DictTypeConstants.LOGIN_STATUS));
 
-        verify(systemDictItemMapper).selectEnabledByTypeCode(DictTypeConstants.LOGIN_STATUS);
+        verify(systemDictItemRepository).listEnabledByTypeCode(DictTypeConstants.LOGIN_STATUS);
     }
 
     @Test
@@ -78,11 +78,11 @@ class DictCacheServiceTest {
                 eq(CacheConstant.CACHE_TTL_EXTRA_LONG),
                 any()
         )).thenAnswer(invocation -> invocation.getArgument(2, SystemCacheService.Loader.class).load());
-        when(systemDictItemMapper.selectEnabledByTypeId(dictTypeId)).thenReturn(List.of(item));
+        when(systemDictItemRepository.listEnabledByTypeId(dictTypeId)).thenReturn(List.of(item));
 
         assertEquals(List.of(item), dictCacheService.getDictDataList(dictTypeId));
 
-        verify(systemDictItemMapper).selectEnabledByTypeId(dictTypeId);
+        verify(systemDictItemRepository).listEnabledByTypeId(dictTypeId);
     }
 
 
@@ -114,14 +114,14 @@ class DictCacheServiceTest {
                 eq(CacheConstant.CACHE_TTL_EXTRA_LONG),
                 any()
         );
-        verifyNoInteractions(systemDictItemMapper);
+        verifyNoInteractions(systemDictItemRepository);
     }
 
     @Test
     void blankTypeCodeBatchDoesNotReadCache() {
         assertEquals(List.of(), dictCacheService.getDictItemsByTypeCodes(List.of(" ", "")));
 
-        verifyNoInteractions(systemCacheService, systemDictItemMapper);
+        verifyNoInteractions(systemCacheService, systemDictItemRepository);
     }
 
     @Test
@@ -130,7 +130,7 @@ class DictCacheServiceTest {
         SystemCacheService realCacheService = new SystemCacheService(
                 businessCacheStore, cacheProperties, null, tools.jackson.databind.json.JsonMapper.builder().build()
         );
-        DictCacheService realDictCacheService = new DictCacheService(systemDictItemMapper, realCacheService);
+        DictCacheService realDictCacheService = new DictCacheService(systemDictItemRepository, realCacheService);
         QueryAllSystemDictVO incompleteCachedItem = QueryAllSystemDictVO.builder().value("0").status(0).build();
         QueryAllSystemDictVO completeSourceItem = QueryAllSystemDictVO.builder()
                 .dictItemId(1L).dictTypeId(2L).typeCode(DictTypeConstants.COMMON_STATUS)
@@ -138,7 +138,7 @@ class DictCacheServiceTest {
         String fullKey = "PANDA:CACHE:dict:item:all-enabled:all";
         when(businessCacheStore.get(SystemBusinessCacheTypes.DICT_ITEM_ALL_ENABLED, fullKey))
                 .thenReturn(List.of(incompleteCachedItem), null);
-        when(systemDictItemMapper.selectAllEnabledWithType()).thenReturn(List.of(completeSourceItem));
+        when(systemDictItemRepository.listAllEnabledWithType()).thenReturn(List.of(completeSourceItem));
 
         List<QueryAllSystemDictVO> result = realDictCacheService.getDictItemsByTypeCodes(
                 List.of(DictTypeConstants.COMMON_STATUS)
@@ -146,7 +146,7 @@ class DictCacheServiceTest {
 
         assertEquals(List.of(completeSourceItem), result);
         verify(businessCacheStore).deleteStrict(fullKey);
-        verify(systemDictItemMapper).selectAllEnabledWithType();
+        verify(systemDictItemRepository).listAllEnabledWithType();
     }
 
     @Test
@@ -155,7 +155,7 @@ class DictCacheServiceTest {
         SystemCacheService realCacheService = new SystemCacheService(
                 businessCacheStore, cacheProperties, null, tools.jackson.databind.json.JsonMapper.builder().build()
         );
-        DictCacheService realDictCacheService = new DictCacheService(systemDictItemMapper, realCacheService);
+        DictCacheService realDictCacheService = new DictCacheService(systemDictItemRepository, realCacheService);
         QueryAllSystemDictVO incompleteCachedItem = QueryAllSystemDictVO.builder()
                 .dictItemId(1L).dictTypeId(2L).typeCode(DictTypeConstants.COMMON_STATUS)
                 .value("0").labelZhCn("启用").status(0).sort(1).build();
@@ -165,7 +165,7 @@ class DictCacheServiceTest {
         String fullKey = "PANDA:CACHE:dict:item:all-enabled:all";
         when(businessCacheStore.get(SystemBusinessCacheTypes.DICT_ITEM_ALL_ENABLED, fullKey))
                 .thenReturn(List.of(incompleteCachedItem), null);
-        when(systemDictItemMapper.selectAllEnabledWithType()).thenReturn(List.of(completeSourceItem));
+        when(systemDictItemRepository.listAllEnabledWithType()).thenReturn(List.of(completeSourceItem));
 
         List<QueryAllSystemDictVO> result = realDictCacheService.getDictItemsByTypeCodes(
                 List.of(DictTypeConstants.COMMON_STATUS)
@@ -173,7 +173,7 @@ class DictCacheServiceTest {
 
         assertEquals(List.of(completeSourceItem), result);
         verify(businessCacheStore).deleteStrict(fullKey);
-        verify(systemDictItemMapper).selectAllEnabledWithType();
+        verify(systemDictItemRepository).listAllEnabledWithType();
     }
 
     @Test
@@ -182,7 +182,7 @@ class DictCacheServiceTest {
         SystemCacheService realCacheService = new SystemCacheService(
                 businessCacheStore, cacheProperties, null, tools.jackson.databind.json.JsonMapper.builder().build()
         );
-        DictCacheService realDictCacheService = new DictCacheService(systemDictItemMapper, realCacheService);
+        DictCacheService realDictCacheService = new DictCacheService(systemDictItemRepository, realCacheService);
         QueryAllSystemDictVO incompleteCachedItem = QueryAllSystemDictVO.builder()
                 .dictItemId(1L).dictTypeId(2L).typeCode(DictTypeConstants.COMMON_STATUS)
                 .value("0").labelZhCn("启用").labelEn("Enabled").status(0).build();
@@ -192,7 +192,7 @@ class DictCacheServiceTest {
         String fullKey = "PANDA:CACHE:dict:item:all-enabled:all";
         when(businessCacheStore.get(SystemBusinessCacheTypes.DICT_ITEM_ALL_ENABLED, fullKey))
                 .thenReturn(List.of(incompleteCachedItem), null);
-        when(systemDictItemMapper.selectAllEnabledWithType()).thenReturn(List.of(completeSourceItem));
+        when(systemDictItemRepository.listAllEnabledWithType()).thenReturn(List.of(completeSourceItem));
 
         List<QueryAllSystemDictVO> result = realDictCacheService.getDictItemsByTypeCodes(
                 List.of(DictTypeConstants.COMMON_STATUS)
@@ -200,7 +200,7 @@ class DictCacheServiceTest {
 
         assertEquals(List.of(completeSourceItem), result);
         verify(businessCacheStore).deleteStrict(fullKey);
-        verify(systemDictItemMapper).selectAllEnabledWithType();
+        verify(systemDictItemRepository).listAllEnabledWithType();
     }
 
 }

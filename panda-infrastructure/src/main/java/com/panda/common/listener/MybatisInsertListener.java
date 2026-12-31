@@ -1,6 +1,6 @@
 package com.panda.common.listener;
 
-import com.panda.framework.entity.BaseEntity;
+import com.panda.framework.entity.BaseDO;
 import com.panda.common.holder.GlobalUserHolder;
 import com.mybatisflex.annotation.InsertListener;
 
@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 public class MybatisInsertListener implements InsertListener {
     @Override
     public void onInsert(Object o) {
-        if (o instanceof BaseEntity entity) {
+        if (o instanceof BaseDO entity) {
             LocalDateTime now = LocalDateTime.now();
             if (entity.getCreateTime() == null) {
                 entity.setCreateTime(now);

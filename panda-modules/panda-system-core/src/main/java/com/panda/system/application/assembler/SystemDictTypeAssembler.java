@@ -1,4 +1,4 @@
-package com.panda.system.domain.convert;
+package com.panda.system.application.assembler;
 
 import com.panda.common.mapper.SystemMappingConfig;
 import com.panda.system.domain.dto.dict.AddSystemDictTypeDTO;
@@ -8,14 +8,18 @@ import com.panda.system.domain.vo.dict.ExportSystemDictTypeVO;
 import com.panda.system.domain.vo.dict.FindSystemDictTypeVO;
 import com.panda.system.domain.vo.dict.GetAllSystemDictTypeVO;
 import com.panda.system.domain.vo.dict.QuerySystemDictTypeVO;
+import com.panda.system.infrastructure.persistence.dataobject.SystemDictTypeDO;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;
 
+/**
+ * 字典类型装配器：DTO/实体/VO/DO 互转。
+ */
 @Mapper(config = SystemMappingConfig.class)
-public interface SystemDictTypeConvert {
+public interface SystemDictTypeAssembler {
 
-    SystemDictTypeConvert INSTANCE = Mappers.getMapper(SystemDictTypeConvert.class);
+    SystemDictTypeAssembler INSTANCE = Mappers.getMapper(SystemDictTypeAssembler.class);
 
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "creator", ignore = true)
@@ -41,4 +45,8 @@ public interface SystemDictTypeConvert {
     GetAllSystemDictTypeVO toSimpleVO(SystemDictType source);
 
     ExportSystemDictTypeVO toExportVO(SystemDictType source);
+
+    SystemDictTypeDO toDO(SystemDictType source);
+
+    SystemDictType toEntity(SystemDictTypeDO source);
 }

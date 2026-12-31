@@ -4,7 +4,7 @@ import com.panda.system.application.service.SystemCacheService;
 import com.panda.system.application.service.DictCacheService;
 import com.panda.common.constant.CacheConstant;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
+import com.panda.system.domain.repository.SystemDictItemRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,7 +27,7 @@ import static org.mockito.Mockito.when;
 class DictCacheServiceBatchQueryTest {
 
     @Mock
-    private SystemDictItemMapper systemDictItemMapper;
+    private SystemDictItemRepository systemDictItemRepository;
 
     @Mock
     private SystemCacheService systemCacheService;
@@ -59,7 +59,7 @@ class DictCacheServiceBatchQueryTest {
     @Test
     void batchQuerySkipsUnknownTypeCodesAndKeepsRequestOrder() {
         stubAllEnabledCache();
-        when(systemDictItemMapper.selectAllEnabledWithType()).thenReturn(List.of(
+        when(systemDictItemRepository.listAllEnabledWithType()).thenReturn(List.of(
                 item("type_a", "1"),
                 item("type_b", "2")
         ));
@@ -76,7 +76,7 @@ class DictCacheServiceBatchQueryTest {
     @Test
     void batchQueryReturnsEmptyListWhenOnlyUnknownTypeCodesRequested() {
         stubAllEnabledCache();
-        when(systemDictItemMapper.selectAllEnabledWithType()).thenReturn(List.of(
+        when(systemDictItemRepository.listAllEnabledWithType()).thenReturn(List.of(
                 item("type_a", "1")
         ));
 
@@ -92,7 +92,7 @@ class DictCacheServiceBatchQueryTest {
     @Test
     void batchQueryTreatsCacheConstantTtlAsLongSeconds() {
         stubAllEnabledCache();
-        when(systemDictItemMapper.selectAllEnabledWithType()).thenReturn(List.of());
+        when(systemDictItemRepository.listAllEnabledWithType()).thenReturn(List.of());
         dictCacheService.getDictItemsByTypeCodes(List.of("type_a"));
         verifyCacheLoadedWithExtraLongTtl();
     }

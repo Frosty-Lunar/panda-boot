@@ -1,7 +1,7 @@
 package com.panda.dal.convert;
 
-import com.panda.system.domain.convert.SystemDictTypeConvert;
-import com.panda.system.domain.convert.SystemDictItemConvert;
+import com.panda.system.application.assembler.SystemDictTypeAssembler;
+import com.panda.system.application.assembler.SystemDictItemAssembler;
 import com.panda.system.domain.dto.dict.AddSystemDictItemDTO;
 import com.panda.system.domain.dto.dict.AddSystemDictTypeDTO;
 import com.panda.system.domain.dto.dict.UpdateSystemDictItemDTO;
@@ -42,9 +42,9 @@ class SystemMappingTest {
                 .nameZhCn("性别").nameEn("Gender").typeCode("sys_common_sex")
                 .status(1).remark("字典类型备注").build();
 
-        assertThat(SystemDictTypeConvert.INSTANCE.toEntity(new AddSystemDictTypeDTO(
+        assertThat(SystemDictTypeAssembler.INSTANCE.toEntity(new AddSystemDictTypeDTO(
                 "性别", "Gender", "sys_common_sex", 1, "字典类型备注"))).isEqualTo(expected);
-        assertThat(SystemDictTypeConvert.INSTANCE.toEntity(new UpdateSystemDictTypeDTO(
+        assertThat(SystemDictTypeAssembler.INSTANCE.toEntity(new UpdateSystemDictTypeDTO(
                 "性别", "Gender", "sys_common_sex", 1, "字典类型备注"))).isEqualTo(expected);
         assertThat(expected.getId()).isNull();
         assertThat(expected.getCreator()).isNull();
@@ -60,10 +60,10 @@ class SystemMappingTest {
                 .tagType("success").status(0).colorType("primary").cssClass("dict-label")
                 .remark("字典项备注").build();
 
-        assertThat(SystemDictItemConvert.INSTANCE.toEntity(new AddSystemDictItemDTO(
+        assertThat(SystemDictItemAssembler.INSTANCE.toEntity(new AddSystemDictItemDTO(
                 42L, 3, "男", "Male", "1", "success", 0, "primary", "dict-label", "字典项备注")))
                 .isEqualTo(expected);
-        assertThat(SystemDictItemConvert.INSTANCE.toEntity(new UpdateSystemDictItemDTO(
+        assertThat(SystemDictItemAssembler.INSTANCE.toEntity(new UpdateSystemDictItemDTO(
                 42L, 3, "男", "Male", "1", "success", 0, "primary", "dict-label", "字典项备注")))
                 .isEqualTo(expected);
         assertThat(expected.getId()).isNull();
@@ -75,14 +75,14 @@ class SystemMappingTest {
 
     @Test
     void nullDtoFieldsRemainNullSoTheServiceOwnsDefaults() {
-        assertThat(SystemDictTypeConvert.INSTANCE.toEntity(new AddSystemDictTypeDTO(null, null, null, null, null)))
+        assertThat(SystemDictTypeAssembler.INSTANCE.toEntity(new AddSystemDictTypeDTO(null, null, null, null, null)))
                 .isEqualTo(new SystemDictType());
-        assertThat(SystemDictTypeConvert.INSTANCE.toEntity(new UpdateSystemDictTypeDTO(null, null, null, null, null)))
+        assertThat(SystemDictTypeAssembler.INSTANCE.toEntity(new UpdateSystemDictTypeDTO(null, null, null, null, null)))
                 .isEqualTo(new SystemDictType());
-        assertThat(SystemDictItemConvert.INSTANCE.toEntity(
+        assertThat(SystemDictItemAssembler.INSTANCE.toEntity(
                 new AddSystemDictItemDTO(null, null, null, null, null, null, null, null, null, null)))
                 .isEqualTo(new SystemDictItem());
-        assertThat(SystemDictItemConvert.INSTANCE.toEntity(
+        assertThat(SystemDictItemAssembler.INSTANCE.toEntity(
                 new UpdateSystemDictItemDTO(null, null, null, null, null, null, null, null, null, null)))
                 .isEqualTo(new SystemDictItem());
     }
@@ -94,15 +94,15 @@ class SystemMappingTest {
                 .nameZhCn("性别").nameEn("Gender").typeCode("sys_common_sex")
                 .status(1).remark("字典类型备注").build();
 
-        var query = SystemDictTypeConvert.INSTANCE.toQueryVO(source);
+        var query = SystemDictTypeAssembler.INSTANCE.toQueryVO(source);
         assertThat(query.getDictTypeId()).isEqualTo(42L);
         assertThat(query).usingRecursiveComparison().ignoringFields("dictTypeId").isEqualTo(source);
-        var detail = SystemDictTypeConvert.INSTANCE.toFindVO(source);
+        var detail = SystemDictTypeAssembler.INSTANCE.toFindVO(source);
         assertThat(detail.getDictTypeId()).isEqualTo(42L);
         assertThat(detail).usingRecursiveComparison().ignoringFields("dictTypeId").isEqualTo(source);
-        assertThat(SystemDictTypeConvert.INSTANCE.toSimpleVO(source)).isEqualTo(GetAllSystemDictTypeVO.builder()
+        assertThat(SystemDictTypeAssembler.INSTANCE.toSimpleVO(source)).isEqualTo(GetAllSystemDictTypeVO.builder()
                 .dictTypeId(42L).nameZhCn("性别").nameEn("Gender").typeCode("sys_common_sex").status(1).build());
-        assertThat(SystemDictTypeConvert.INSTANCE.toExportVO(source)).isEqualTo(ExportSystemDictTypeVO.builder()
+        assertThat(SystemDictTypeAssembler.INSTANCE.toExportVO(source)).isEqualTo(ExportSystemDictTypeVO.builder()
                 .id(42L).nameZhCn("性别").nameEn("Gender").typeCode("sys_common_sex")
                 .status(1).remark("字典类型备注").createTime(CREATED).build());
     }
@@ -115,7 +115,7 @@ class SystemMappingTest {
                 .tagType("success").status(0).colorType("primary").cssClass("dict-label")
                 .remark("字典项备注").build();
 
-        var result = SystemDictItemConvert.INSTANCE.toQueryVO(source);
+        var result = SystemDictItemAssembler.INSTANCE.toQueryVO(source);
         assertThat(result.getDictItemId()).isEqualTo(11L);
         assertThat(result.getDictTypeId()).isEqualTo(42L);
         assertThat(result.getTypeCode()).isNull();
@@ -144,15 +144,15 @@ class SystemMappingTest {
 
     @Test
     void nullSourcesReturnNullForEverySingleObjectMapping() {
-        assertThat(SystemDictTypeConvert.INSTANCE.toEntity((AddSystemDictTypeDTO) null)).isNull();
-        assertThat(SystemDictTypeConvert.INSTANCE.toEntity((UpdateSystemDictTypeDTO) null)).isNull();
-        assertThat(SystemDictTypeConvert.INSTANCE.toQueryVO(null)).isNull();
-        assertThat(SystemDictTypeConvert.INSTANCE.toFindVO(null)).isNull();
-        assertThat(SystemDictTypeConvert.INSTANCE.toSimpleVO(null)).isNull();
-        assertThat(SystemDictTypeConvert.INSTANCE.toExportVO(null)).isNull();
-        assertThat(SystemDictItemConvert.INSTANCE.toEntity((AddSystemDictItemDTO) null)).isNull();
-        assertThat(SystemDictItemConvert.INSTANCE.toEntity((UpdateSystemDictItemDTO) null)).isNull();
-        assertThat(SystemDictItemConvert.INSTANCE.toQueryVO(null)).isNull();
+        assertThat(SystemDictTypeAssembler.INSTANCE.toEntity((AddSystemDictTypeDTO) null)).isNull();
+        assertThat(SystemDictTypeAssembler.INSTANCE.toEntity((UpdateSystemDictTypeDTO) null)).isNull();
+        assertThat(SystemDictTypeAssembler.INSTANCE.toQueryVO(null)).isNull();
+        assertThat(SystemDictTypeAssembler.INSTANCE.toFindVO(null)).isNull();
+        assertThat(SystemDictTypeAssembler.INSTANCE.toSimpleVO(null)).isNull();
+        assertThat(SystemDictTypeAssembler.INSTANCE.toExportVO(null)).isNull();
+        assertThat(SystemDictItemAssembler.INSTANCE.toEntity((AddSystemDictItemDTO) null)).isNull();
+        assertThat(SystemDictItemAssembler.INSTANCE.toEntity((UpdateSystemDictItemDTO) null)).isNull();
+        assertThat(SystemDictItemAssembler.INSTANCE.toQueryVO(null)).isNull();
         assertThat(SystemJobLogConvert.INSTANCE.toVO(null)).isNull();
     }
 

@@ -1,16 +1,15 @@
 package com.panda.service.impl;
 
-import com.panda.system.application.service.impl.SystemDictTypeServiceImpl;
 import com.panda.common.constant.CommonStatusEnum;
 import com.panda.common.exception.BusinessException;
+import com.panda.system.application.service.SystemCacheInvalidationService;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.impl.SystemDictTypeServiceImpl;
 import com.panda.system.domain.dto.dict.AddSystemDictTypeDTO;
 import com.panda.system.domain.dto.dict.UpdateSystemDictTypeDTO;
 import com.panda.system.domain.entity.SystemDictType;
-import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
-import com.panda.system.application.service.SystemCacheInvalidationService;
-import com.panda.system.application.service.SystemCacheService;
-import com.mybatisflex.core.query.QueryCondition;
-import com.mybatisflex.core.query.QueryWrapper;
+import com.panda.system.domain.repository.SystemDictItemRepository;
+import com.panda.system.domain.repository.SystemDictTypeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,9 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.Serializable;
 import java.lang.reflect.Method;
-import java.util.Collection;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,24 +37,23 @@ class SystemDictTypeServiceImplTest {
     @Mock
     private SystemCacheService systemCacheService;
     @Mock
-    private SystemDictItemMapper systemDictItemMapper;
+    private SystemDictTypeRepository systemDictTypeRepository;
     @Mock
+    private SystemDictItemRepository systemDictItemRepository;
 
-    private CapturingSystemDictTypeService service;
+    private SystemDictTypeServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new CapturingSystemDictTypeService(systemCacheInvalidationService, systemCacheService,
-                systemDictItemMapper);
-        service.storedType = dictType(1L);
-        service.saveResult = false;
-        service.updateResult = false;
-        service.removeResult = false;
-        service.batchRemoveResult = false;
+        service = new SystemDictTypeServiceImpl(systemCacheInvalidationService, systemCacheService,
+                systemDictTypeRepository, systemDictItemRepository);
     }
 
     @Test
     void failedDictTypeWritesDoNotInvalidateCaches() {
+        when(systemDictTypeRepository.findById(1L)).thenReturn(dictType(1L));
+        when(systemDictTypeRepository.findByIds(any())).thenReturn(List.of(dictType(1L)));
+
         assertFalse(service.createDictType(addTypeDto()));
         assertFalse(service.updateDictType(1L, updateTypeDto()));
         assertFalse(service.deleteDictType(1L));
@@ -67,8 +63,9 @@ class SystemDictTypeServiceImplTest {
     }
 
     @Test
-    void dictTypeWithItemsIsRejectedBeforeDeleteAndCountsViaDictItemMapper() {
-        when(systemDictItemMapper.selectCountByQuery(any(QueryWrapper.class))).thenReturn(1L);
+    void dictTypeWithItemsIsRejectedBeforeDeleteAndCountsViaItemRepository() {
+        when(systemDictTypeRepository.findById(1L)).thenReturn(dictType(1L));
+        when(systemDictItemRepository.countByTypeIds(any())).thenReturn(1L);
 
         BusinessException exception = assertThrows(BusinessException.class, () -> service.deleteDictType(1L));
 
@@ -78,7 +75,7 @@ class SystemDictTypeServiceImplTest {
 
     @Test
     void duplicateTypeCodeDuringCreateReturnsBusinessErrorWithoutInvalidatingCache() {
-        service.saveFailure = new DuplicateKeyException("duplicate type code");
+        when(systemDictTypeRepository.save(any())).thenThrow(new DuplicateKeyException("duplicate type code"));
 
         BusinessException exception = assertThrows(BusinessException.class, () -> service.createDictType(addTypeDto()));
 
@@ -114,61 +111,5 @@ class SystemDictTypeServiceImplTest {
     private static SystemDictType dictType(Long id) {
         return SystemDictType.builder().id(id).nameZhCn("登录状态").nameEn("Login status")
                 .typeCode("login_status").status(CommonStatusEnum.ENABLE.getStatus()).build();
-    }
-
-    private static final class CapturingSystemDictTypeService extends SystemDictTypeServiceImpl {
-        private SystemDictType storedType;
-        private boolean saveResult = true;
-        private boolean updateResult = true;
-        private boolean removeResult = true;
-        private boolean batchRemoveResult = true;
-        private RuntimeException saveFailure;
-
-        private CapturingSystemDictTypeService(SystemCacheInvalidationService systemCacheInvalidationService,
-                                               SystemCacheService systemCacheService,
-                                               SystemDictItemMapper systemDictItemMapper) {
-            super(systemCacheInvalidationService, systemCacheService, systemDictItemMapper);
-        }
-
-        @Override
-        public SystemDictType getById(Serializable id) {
-            return storedType != null && storedType.getId().equals(id) ? storedType : null;
-        }
-
-        @Override
-        public List<SystemDictType> listByIds(Collection<? extends Serializable> ids) {
-            return storedType != null && ids.contains(storedType.getId()) ? List.of(storedType) : List.of();
-        }
-
-        @Override
-        public boolean exists(QueryCondition queryCondition) {
-            return false;
-        }
-
-        @Override
-        public long count(QueryWrapper queryWrapper) {
-            return 0;
-        }        @Override
-        public boolean save(SystemDictType entity) {
-            if (saveFailure != null) {
-                throw saveFailure;
-            }
-            return saveResult;
-        }
-
-        @Override
-        public boolean updateById(SystemDictType entity) {
-            return updateResult;
-        }
-
-        @Override
-        public boolean removeById(Serializable id) {
-            return removeResult;
-        }
-
-        @Override
-        public boolean removeByIds(Collection<? extends Serializable> ids) {
-            return batchRemoveResult;
-        }
     }
 }

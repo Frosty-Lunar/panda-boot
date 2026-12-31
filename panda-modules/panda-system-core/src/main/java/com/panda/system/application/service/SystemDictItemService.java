@@ -4,15 +4,13 @@ import com.panda.common.entity.PageResult;
 import com.panda.system.domain.dto.dict.AddSystemDictItemDTO;
 import com.panda.system.domain.dto.dict.QuerySystemDictItemDTO;
 import com.panda.system.domain.dto.dict.UpdateSystemDictItemDTO;
-import com.panda.system.domain.entity.SystemDictItem;
 import com.panda.system.domain.vo.dict.FindSystemDictItemVO;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
 import com.panda.system.domain.vo.dict.QuerySystemDictItemVO;
-import com.mybatisflex.core.service.IService;
 
 import java.util.List;
 
-public interface SystemDictItemService extends IService<SystemDictItem> {
+public interface SystemDictItemService {
     List<QueryAllSystemDictVO> listAllEnabledDictItems();
 
     List<QueryAllSystemDictVO> listDictItemsByTypeCodes(List<String> typeCodes);

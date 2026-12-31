@@ -5,10 +5,10 @@ import cn.hutool.core.util.StrUtil;
 import com.panda.common.constant.CacheConstant;
 import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import com.panda.common.constant.CommonStatusEnum;
+import com.panda.system.domain.repository.SystemDictItemRepository;
 import com.panda.system.domain.vo.dict.DictDataVO;
 import com.panda.system.domain.vo.dict.FindSystemDictItemVO;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,7 +32,7 @@ import static com.panda.common.util.CollectionUtils.convertList;
 @RequiredArgsConstructor
 public class DictCacheService implements com.panda.common.util.ExcelDictionaryProvider {
 
-    private final SystemDictItemMapper systemDictItemMapper;
+    private final SystemDictItemRepository systemDictItemRepository;
     private final SystemCacheService systemCacheService;
 
     // ==================== Read ====================
@@ -70,7 +70,7 @@ public class DictCacheService implements com.panda.common.util.ExcelDictionaryPr
         if (id == null) return null;
         return systemCacheService.getOrLoad(
                 SystemBusinessCacheTypes.DICT_ITEM_INFO, String.valueOf(id),
-                () -> systemDictItemMapper.selectDetailById(id),
+                () -> systemDictItemRepository.findDetailById(id),
                 CacheConstant.CACHE_TTL_EXTRA_LONG
         );
     }
@@ -120,7 +120,7 @@ public class DictCacheService implements com.panda.common.util.ExcelDictionaryPr
     // ==================== DB Load ====================
 
     private List<DictDataVO> loadFromDatabaseByTypeCode(String typeCode) {
-        List<DictDataVO> dictItems = systemDictItemMapper.selectEnabledByTypeCode(typeCode);
+        List<DictDataVO> dictItems = systemDictItemRepository.listEnabledByTypeCode(typeCode);
         if (CollUtil.isEmpty(dictItems)) {
             log.warn("未找到字典数据: typeCode={}", typeCode);
             return Collections.emptyList();
@@ -129,7 +129,7 @@ public class DictCacheService implements com.panda.common.util.ExcelDictionaryPr
     }
 
     private List<DictDataVO> loadFromDatabaseByTypeId(Long dictTypeId) {
-        List<DictDataVO> dictItems = systemDictItemMapper.selectEnabledByTypeId(dictTypeId);
+        List<DictDataVO> dictItems = systemDictItemRepository.listEnabledByTypeId(dictTypeId);
         if (CollUtil.isEmpty(dictItems)) {
             log.warn("未找到字典数据: dictTypeId={}", dictTypeId);
             return Collections.emptyList();
@@ -138,7 +138,7 @@ public class DictCacheService implements com.panda.common.util.ExcelDictionaryPr
     }
 
     private List<QueryAllSystemDictVO> loadAllEnabledFromDatabase() {
-        List<QueryAllSystemDictVO> dictItems = systemDictItemMapper.selectAllEnabledWithType();
+        List<QueryAllSystemDictVO> dictItems = systemDictItemRepository.listAllEnabledWithType();
         return CollUtil.isEmpty(dictItems) ? Collections.emptyList() : dictItems;
     }
 
