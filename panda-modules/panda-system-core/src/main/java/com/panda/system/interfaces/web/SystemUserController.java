@@ -24,6 +24,8 @@ import com.panda.system.domain.vo.user.UserRoleSummaryVO;
 import com.panda.security.auth.StpSystem;
 import com.panda.system.application.service.SystemRoleService;
 import com.panda.system.application.service.SystemUsersService;
+import com.panda.system.application.service.impl.SystemUserAdvancedQueryBuilder;
+import com.panda.system.application.service.impl.SystemUserAdvancedQueryBuilder.FilterField;
 import com.panda.common.util.ExcelUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -48,6 +50,14 @@ import java.util.List;
 public class SystemUserController {
     private final SystemUsersService systemUsersService;
     private final SystemRoleService systemRoleService;
+    private final SystemUserAdvancedQueryBuilder advancedQueryBuilder;
+
+    @GetMapping("/filter-fields")
+    @Operation(summary = "查询用户列表筛选字段")
+    @SaCheckPermission(type = StpSystem.LOGIN_TYPE, value = "system:user:querySystemUser")
+    public CommonResult<List<FilterField>> filterFields() {
+        return CommonResult.data(advancedQueryBuilder.filterFields());
+    }
 
     @PostMapping("/page")
     @Operation(operationId = "1", summary = "分页查询用户列表")

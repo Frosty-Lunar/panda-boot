@@ -6,6 +6,7 @@ import com.panda.common.query.AdvancedQuery;
 import com.panda.system.domain.dto.user.QuerySystemUserDTO;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
 
 import static com.panda.framework.query.AdvancedQueryBuilder.FieldSpec;
@@ -28,6 +29,14 @@ public class SystemUserAdvancedQueryBuilder {
             "createTime", new FieldSpec(SYSTEM_USERS.CREATE_TIME, FieldType.DATETIME),
             "loginTime", new FieldSpec(SYSTEM_USERS.LOGIN_TIME, FieldType.DATETIME)
     );
+
+    public record FilterField(String field, FieldType type) {}
+
+    public List<FilterField> filterFields() {
+        return FIELDS.entrySet().stream()
+                .map(entry -> new FilterField(entry.getKey(), entry.getValue().type()))
+                .toList();
+    }
 
     public QueryWrapper apply(QueryWrapper wrapper, AdvancedQuery advancedQuery) {
         return AdvancedQueryBuilder.apply(wrapper, advancedQuery, FIELDS);

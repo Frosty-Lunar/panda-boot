@@ -25,6 +25,8 @@ import com.panda.system.interfaces.web.SystemRoleController;
 import com.panda.system.interfaces.web.SystemUserController;
 import com.panda.security.auth.StpSystem;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.bind.annotation.GetMapping;
+import com.panda.system.domain.dto.user.QuerySystemUserDTO;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.util.Map;
@@ -74,6 +76,14 @@ class SystemControllerRouteTest {
             assertArrayEquals(new String[]{expectedRoute}, mapping.value(), controller.getSimpleName());
             assertEquals(0, mapping.path().length, controller.getSimpleName() + " must not add route aliases");
         });
+    }
+
+    @Test
+    void userFilterMetadataRequiresTheSamePermissionAsUserPagination() throws NoSuchMethodException {
+        var metadata = SystemUserController.class.getMethod("filterFields");
+        var page = SystemUserController.class.getMethod("pageUsers", QuerySystemUserDTO.class);
+        assertArrayEquals(new String[]{"/filter-fields"}, metadata.getAnnotation(GetMapping.class).value());
+        assertEquals(page.getAnnotation(SaCheckPermission.class), metadata.getAnnotation(SaCheckPermission.class));
     }
 
     @Test
