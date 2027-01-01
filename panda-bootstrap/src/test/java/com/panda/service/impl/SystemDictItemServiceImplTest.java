@@ -4,7 +4,6 @@ import com.panda.common.constant.CommonStatusEnum;
 import com.panda.common.constant.DictTypeConstants;
 import com.panda.common.exception.BusinessException;
 import com.panda.system.application.service.DictCacheService;
-import com.panda.system.application.service.DictDataVersionService;
 import com.panda.system.application.service.SystemCacheInvalidationService;
 import com.panda.system.application.service.impl.SystemDictItemServiceImpl;
 import com.panda.system.domain.dto.dict.AddSystemDictItemDTO;
@@ -39,8 +38,6 @@ class SystemDictItemServiceImplTest {
     @Mock
     private DictCacheService dictCacheService;
     @Mock
-    private DictDataVersionService dictDataVersionService;
-    @Mock
     private SystemCacheInvalidationService systemCacheInvalidationService;
     @Mock
     private SystemDictItemRepository systemDictItemRepository;
@@ -53,7 +50,6 @@ class SystemDictItemServiceImplTest {
     void setUp() {
         systemDictItemService = new SystemDictItemServiceImpl(
                 dictCacheService,
-                dictDataVersionService,
                 systemCacheInvalidationService,
                 systemDictItemRepository,
                 systemDictTypeRepository

@@ -21,9 +21,9 @@ import com.panda.job.application.vo.SystemJobVO;
 import com.panda.job.application.vo.SystemJobLogVO;
 import com.panda.file.domain.vo.oss.FindSystemOssConfigVO;
 import com.panda.file.domain.vo.oss.QuerySystemOssConfigVO;
-import com.panda.job.application.convert.SystemJobConvert;
-import com.panda.job.application.convert.SystemJobLogConvert;
-import com.panda.file.domain.convert.SystemOssConfigConvert;
+import com.panda.job.application.assembler.SystemJobAssembler;
+import com.panda.job.application.assembler.SystemJobLogAssembler;
+import com.panda.file.application.assembler.SystemOssConfigAssembler;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
@@ -134,9 +134,9 @@ class SystemMappingTest {
                 .jobParams("{}").status(1).triggerType(0).startTime(CREATED).endTime(UPDATED)
                 .durationMs(3600000L).errorMessage("执行失败").createTime(CREATED).build();
 
-        assertThat(SystemJobLogConvert.INSTANCE.toVO(source)).isEqualTo(expected);
+        assertThat(SystemJobLogAssembler.INSTANCE.toVO(source)).isEqualTo(expected);
         SystemJobLog second = SystemJobLog.builder().id(21L).jobId(22L).build();
-        var result = SystemJobLogConvert.INSTANCE.toVOList(List.of(source, second));
+        var result = SystemJobLogAssembler.INSTANCE.toVOList(List.of(source, second));
         assertThat(result).containsExactly(expected, SystemJobLogVO.builder().id(21L).jobId(22L).build());
         result.getFirst().setJobName("仅修改视图");
         assertThat(source.getJobName()).isEqualTo("日志清理");
@@ -153,21 +153,21 @@ class SystemMappingTest {
         assertThat(SystemDictItemAssembler.INSTANCE.toEntity((AddSystemDictItemDTO) null)).isNull();
         assertThat(SystemDictItemAssembler.INSTANCE.toEntity((UpdateSystemDictItemDTO) null)).isNull();
         assertThat(SystemDictItemAssembler.INSTANCE.toQueryVO(null)).isNull();
-        assertThat(SystemJobLogConvert.INSTANCE.toVO(null)).isNull();
+        assertThat(SystemJobLogAssembler.INSTANCE.toVO(null)).isNull();
     }
 
     @Test
     void nullAndEmptyJobLogListsReturnIndependentMutableEmptyLists() {
-        var nullResult = SystemJobLogConvert.INSTANCE.toVOList(null);
-        var emptyResult = SystemJobLogConvert.INSTANCE.toVOList(List.of());
+        var nullResult = SystemJobLogAssembler.INSTANCE.toVOList(null);
+        var emptyResult = SystemJobLogAssembler.INSTANCE.toVOList(List.of());
         assertThat(nullResult).isEmpty();
         assertThat(emptyResult).isEmpty();
         nullResult.add(new SystemJobLogVO());
         emptyResult.add(new SystemJobLogVO());
         assertThat(nullResult).hasSize(1);
         assertThat(emptyResult).hasSize(1);
-        assertThat(SystemJobLogConvert.INSTANCE.toVOList(null)).isEmpty();
-        assertThat(SystemJobLogConvert.INSTANCE.toVOList(List.of())).isEmpty();
+        assertThat(SystemJobLogAssembler.INSTANCE.toVOList(null)).isEmpty();
+        assertThat(SystemJobLogAssembler.INSTANCE.toVOList(List.of())).isEmpty();
     }
 
     @Test
@@ -194,8 +194,8 @@ class SystemMappingTest {
                 .pathStyleAccessEnabled(true).localRootPath("ignored-for-s3").priority(3)
                 .status(0).remark("主存储").build();
 
-        assertThat(SystemOssConfigConvert.INSTANCE.toEntity(add)).isEqualTo(expected);
-        assertThat(SystemOssConfigConvert.INSTANCE.toEntity(update)).isEqualTo(expected);
+        assertThat(SystemOssConfigAssembler.INSTANCE.toEntity(add)).isEqualTo(expected);
+        assertThat(SystemOssConfigAssembler.INSTANCE.toEntity(update)).isEqualTo(expected);
         assertThat(expected.getId()).isNull();
         assertThat(expected.getCreator()).isNull();
         assertThat(expected.getCreateTime()).isNull();
@@ -221,14 +221,14 @@ class SystemMappingTest {
                 .healthStatus(1).lastCheckTime(CREATED).lastSuccessTime(CREATED)
                 .lastFailureTime(UPDATED).failureCount(0).lastErrorMessage("连接超时").remark("主存储").build();
 
-        QuerySystemOssConfigVO query = SystemOssConfigConvert.INSTANCE.toQueryVO(source);
+        QuerySystemOssConfigVO query = SystemOssConfigAssembler.INSTANCE.toQueryVO(source);
         assertThat(query.getSecretConfigured()).isNull();
         assertThat(query.getLocalRootConfigured()).isNull();
         assertThat(query).usingRecursiveComparison()
                 .ignoringFields("secretConfigured", "localRootConfigured")
                 .isEqualTo(source);
 
-        FindSystemOssConfigVO detail = SystemOssConfigConvert.INSTANCE.toFindVO(source);
+        FindSystemOssConfigVO detail = SystemOssConfigAssembler.INSTANCE.toFindVO(source);
         assertThat(detail.getSecretConfigured()).isNull();
         assertThat(detail.getLocalRootConfigured()).isNull();
         assertThat(detail).usingRecursiveComparison()
@@ -253,8 +253,8 @@ class SystemMappingTest {
                 .jobParams("{\"days\":7}").cronExpression("0 0 3 * * *").misfirePolicy(3)
                 .concurrent(0).status(0).remark("每天清理").build();
 
-        assertThat(SystemJobConvert.INSTANCE.toEntity(add)).isEqualTo(expected);
-        assertThat(SystemJobConvert.INSTANCE.toEntity(update)).isEqualTo(expected);
+        assertThat(SystemJobAssembler.INSTANCE.toEntity(add)).isEqualTo(expected);
+        assertThat(SystemJobAssembler.INSTANCE.toEntity(update)).isEqualTo(expected);
         assertThat(expected.getId()).isNull();
         assertThat(expected.getCreator()).isNull();
         assertThat(expected.getCreateTime()).isNull();
@@ -277,7 +277,7 @@ class SystemMappingTest {
                 .status(0).lastRunTime(CREATED).nextRunTime(UPDATED).remark("每天清理")
                 .createTime(CREATED).updateTime(UPDATED).build();
 
-        assertThat(SystemJobConvert.INSTANCE.toVO(source)).isEqualTo(expected);
+        assertThat(SystemJobAssembler.INSTANCE.toVO(source)).isEqualTo(expected);
         assertThat(expected.getHandlerGroup()).isNull();
         assertThat(expected.getHandlerClassName()).isNull();
         assertThat(expected.getHandlerDescription()).isNull();
@@ -285,19 +285,19 @@ class SystemMappingTest {
 
     @Test
     void nullOssAndJobSourcesReturnNullWithoutInventingDefaults() {
-        assertThat(SystemOssConfigConvert.INSTANCE.toEntity((AddSystemOssConfigDTO) null)).isNull();
-        assertThat(SystemOssConfigConvert.INSTANCE.toEntity((UpdateSystemOssConfigDTO) null)).isNull();
-        assertThat(SystemOssConfigConvert.INSTANCE.toQueryVO(null)).isNull();
-        assertThat(SystemOssConfigConvert.INSTANCE.toFindVO(null)).isNull();
-        assertThat(SystemJobConvert.INSTANCE.toEntity((AddSystemJobDTO) null)).isNull();
-        assertThat(SystemJobConvert.INSTANCE.toEntity((UpdateSystemJobDTO) null)).isNull();
-        assertThat(SystemJobConvert.INSTANCE.toVO(null)).isNull();
+        assertThat(SystemOssConfigAssembler.INSTANCE.toEntity((AddSystemOssConfigDTO) null)).isNull();
+        assertThat(SystemOssConfigAssembler.INSTANCE.toEntity((UpdateSystemOssConfigDTO) null)).isNull();
+        assertThat(SystemOssConfigAssembler.INSTANCE.toQueryVO(null)).isNull();
+        assertThat(SystemOssConfigAssembler.INSTANCE.toFindVO(null)).isNull();
+        assertThat(SystemJobAssembler.INSTANCE.toEntity((AddSystemJobDTO) null)).isNull();
+        assertThat(SystemJobAssembler.INSTANCE.toEntity((UpdateSystemJobDTO) null)).isNull();
+        assertThat(SystemJobAssembler.INSTANCE.toVO(null)).isNull();
     }
 
     @Test
     void nullAndEmptyOssAndJobListsReturnIndependentMutableEmptyLists() {
-        var nullOss = SystemOssConfigConvert.INSTANCE.toQueryVOList(null);
-        var emptyOss = SystemOssConfigConvert.INSTANCE.toQueryVOList(List.of());
+        var nullOss = SystemOssConfigAssembler.INSTANCE.toQueryVOList(null);
+        var emptyOss = SystemOssConfigAssembler.INSTANCE.toQueryVOList(List.of());
         assertThat(nullOss).isEmpty();
         assertThat(emptyOss).isEmpty();
         nullOss.add(new QuerySystemOssConfigVO());
@@ -305,8 +305,8 @@ class SystemMappingTest {
         assertThat(nullOss).hasSize(1);
         assertThat(emptyOss).hasSize(1);
 
-        var nullJobs = SystemJobConvert.INSTANCE.toVOList(null);
-        var emptyJobs = SystemJobConvert.INSTANCE.toVOList(List.of());
+        var nullJobs = SystemJobAssembler.INSTANCE.toVOList(null);
+        var emptyJobs = SystemJobAssembler.INSTANCE.toVOList(List.of());
         assertThat(nullJobs).isEmpty();
         assertThat(emptyJobs).isEmpty();
         nullJobs.add(new SystemJobVO());

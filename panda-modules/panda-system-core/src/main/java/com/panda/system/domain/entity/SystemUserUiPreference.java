@@ -1,7 +1,6 @@
 package com.panda.system.domain.entity;
 
 import com.panda.framework.entity.BaseEntity;
-import com.mybatisflex.annotation.Table;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -18,7 +17,6 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(value = "system_user_ui_preference")
 public class SystemUserUiPreference extends BaseEntity {
     @Schema(description = "用户 ID")
     private Long userId;

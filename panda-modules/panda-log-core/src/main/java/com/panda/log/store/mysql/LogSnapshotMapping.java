@@ -2,14 +2,14 @@ package com.panda.log.store.mysql;
 
 import com.panda.api.log.ApiLogEvent;
 import com.panda.api.log.LoginLogEvent;
-import com.panda.log.domain.entity.monitor.SystemApiLog;
-import com.panda.log.domain.entity.monitor.SystemLoginLog;
+import com.panda.log.store.mysql.dataobject.SystemApiLogDO;
+import com.panda.log.store.mysql.dataobject.SystemLoginLogDO;
 
-/** Explicit snapshot mapping, independent of bean/record introspection heuristics. */
+/** Explicit snapshot mapping between domain events and persistence data objects. */
 final class LogSnapshotMapping {
     private LogSnapshotMapping() { }
 
-    static ApiLogEvent snapshot(SystemApiLog value) {
+    static ApiLogEvent snapshot(SystemApiLogDO value) {
         return new ApiLogEvent(
                 value.getId(),
                 value.getCreator(),
@@ -42,8 +42,8 @@ final class LogSnapshotMapping {
         );
     }
 
-    static SystemApiLog entity(ApiLogEvent value) {
-        return SystemApiLog.builder()
+    static SystemApiLogDO entity(ApiLogEvent value) {
+        return SystemApiLogDO.builder()
                 .id(value.id())
                 .creator(value.creator())
                 .createTime(value.createTime())
@@ -75,7 +75,7 @@ final class LogSnapshotMapping {
                 .build();
     }
 
-    static LoginLogEvent snapshot(SystemLoginLog value) {
+    static LoginLogEvent snapshot(SystemLoginLogDO value) {
         return new LoginLogEvent(
                 value.getId(),
                 value.getCreator(),
@@ -101,8 +101,8 @@ final class LogSnapshotMapping {
         );
     }
 
-    static SystemLoginLog entity(LoginLogEvent value) {
-        return SystemLoginLog.builder()
+    static SystemLoginLogDO entity(LoginLogEvent value) {
+        return SystemLoginLogDO.builder()
                 .id(value.id())
                 .creator(value.creator())
                 .createTime(value.createTime())

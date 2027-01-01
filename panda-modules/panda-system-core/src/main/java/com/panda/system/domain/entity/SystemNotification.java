@@ -1,8 +1,6 @@
 package com.panda.system.domain.entity;
 
 import com.panda.framework.entity.BaseEntity;
-import com.mybatisflex.annotation.Column;
-import com.mybatisflex.annotation.Table;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -28,7 +26,6 @@ import java.util.List;
 @SuperBuilder
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(value = "system_notification")
 public class SystemNotification extends BaseEntity implements Serializable {
 
     @Serial
@@ -52,7 +49,6 @@ public class SystemNotification extends BaseEntity implements Serializable {
     @Schema(description = "目标类型：ALL/ROLE/USER/RULES；RULES 表示按规则段组合")
     private String targetType;
 
-    @Column(ignore = true)
     @Schema(description = "目标ID列表（旧模式使用）；targetType=ALL 时为空")
     private List<Long> targetIds;
 

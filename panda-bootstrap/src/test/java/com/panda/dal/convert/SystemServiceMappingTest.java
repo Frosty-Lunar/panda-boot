@@ -1,10 +1,10 @@
 package com.panda.dal.convert;
 
-import com.panda.system.domain.convert.SystemUsersConvert;
-import com.panda.system.domain.convert.SystemRoleConvert;
-import com.panda.system.domain.convert.SystemNotificationConvert;
-import com.panda.system.domain.convert.SystemMenuConvert;
-import com.panda.system.domain.convert.SystemConfigConvert;
+import com.panda.system.application.assembler.SystemUsersAssembler;
+import com.panda.system.application.assembler.SystemRoleAssembler;
+import com.panda.system.application.assembler.SystemNotificationAssembler;
+import com.panda.system.application.assembler.SystemMenuAssembler;
+import com.panda.system.application.assembler.SystemConfigAssembler;
 import com.panda.system.domain.dto.config.AddSystemConfigDTO;
 import com.panda.system.domain.dto.config.UpdateSystemConfigDTO;
 import com.panda.system.domain.dto.menu.AddSystemMenuDTO;
@@ -54,7 +54,7 @@ class SystemServiceMappingTest {
                 .password("plain-text-must-not-leak")
                 .build();
 
-        SystemUsers entity = SystemUsersConvert.INSTANCE.toEntity(dto);
+        SystemUsers entity = SystemUsersAssembler.INSTANCE.toEntity(dto);
 
         assertThat(entity.getUsername()).isEqualTo("panda01");
         assertThat(entity.getRealName()).isEqualTo("熊猫管理员");
@@ -72,7 +72,6 @@ class SystemServiceMappingTest {
         assertThat(entity.getCreateTime()).isNull();
         assertThat(entity.getUpdater()).isNull();
         assertThat(entity.getUpdateTime()).isNull();
-        assertThat(entity.getAuthVersion()).isNull();
         assertThat(entity.getLoginIp()).isNull();
         assertThat(entity.getLoginTime()).isNull();
     }
@@ -89,7 +88,7 @@ class SystemServiceMappingTest {
                 .introduction("负责平台运营")
                 .build();
 
-        SystemUsers entity = SystemUsersConvert.INSTANCE.toEntity(dto);
+        SystemUsers entity = SystemUsersAssembler.INSTANCE.toEntity(dto);
 
         assertThat(entity.getId()).isEqualTo(42L);
         assertThat(entity.getUsername()).isEqualTo("panda02");
@@ -98,7 +97,6 @@ class SystemServiceMappingTest {
         assertThat(entity.getIntroduction()).isEqualTo("负责平台运营");
         assertThat(entity.getPassword()).isNull();
         assertThat(entity.getStatus()).isNull();
-        assertThat(entity.getAuthVersion()).isNull();
         assertThat(entity.getLoginIp()).isNull();
         assertThat(entity.getLoginTime()).isNull();
     }
@@ -113,7 +111,7 @@ class SystemServiceMappingTest {
                 .sex(0)
                 .build();
 
-        AddSystemUserDTO dto = SystemUsersConvert.INSTANCE.toAddDTO(source);
+        AddSystemUserDTO dto = SystemUsersAssembler.INSTANCE.toAddDTO(source);
 
         assertThat(dto.getUsername()).isEqualTo("imported01");
         assertThat(dto.getRealName()).isEqualTo("导入用户");
@@ -133,7 +131,7 @@ class SystemServiceMappingTest {
                 .realName("只读用户")
                 .build();
 
-        List<SimpleSystemUserVO> views = SystemUsersConvert.INSTANCE.toSimpleVOList(List.of(entity));
+        List<SimpleSystemUserVO> views = SystemUsersAssembler.INSTANCE.toSimpleVOList(List.of(entity));
 
         assertThat(views).containsExactly(SimpleSystemUserVO.builder()
                 .id(7L)
@@ -163,8 +161,8 @@ class SystemServiceMappingTest {
                 .remark("更新后的角色")
                 .build();
 
-        SystemRole created = SystemRoleConvert.INSTANCE.toEntity(add);
-        SystemRole updated = SystemRoleConvert.INSTANCE.toEntity(update);
+        SystemRole created = SystemRoleAssembler.INSTANCE.toEntity(add);
+        SystemRole updated = SystemRoleAssembler.INSTANCE.toEntity(update);
 
         assertThat(created.getName()).isEqualTo("审计员");
         assertThat(created.getCode()).isEqualTo("AUDITOR");
@@ -217,7 +215,7 @@ class SystemServiceMappingTest {
                 .alwaysShow(false)
                 .build();
 
-        SystemMenu created = SystemMenuConvert.INSTANCE.toEntity(add);
+        SystemMenu created = SystemMenuAssembler.INSTANCE.toEntity(add);
 
         assertThat(created.getName()).isEqualTo("通知中心");
         assertThat(created.getTitleZhCn()).isEqualTo("通知中心");
@@ -259,9 +257,9 @@ class SystemServiceMappingTest {
                 .keepAlive(true)
                 .build();
 
-        QuerySystemMenuVO query = SystemMenuConvert.INSTANCE.toQueryVOList(List.of(stored)).getFirst();
-        FindSystemMenuVO detail = SystemMenuConvert.INSTANCE.toFindVO(stored);
-        GetSystemMenuTreeVO tree = SystemMenuConvert.INSTANCE.toTreeVO(stored);
+        QuerySystemMenuVO query = SystemMenuAssembler.INSTANCE.toQueryVOList(List.of(stored)).getFirst();
+        FindSystemMenuVO detail = SystemMenuAssembler.INSTANCE.toFindVO(stored);
+        GetSystemMenuTreeVO tree = SystemMenuAssembler.INSTANCE.toTreeVO(stored);
 
         assertThat(query.getId()).isEqualTo(9L);
         assertThat(query.getCreator()).isEqualTo(3L);
@@ -280,8 +278,8 @@ class SystemServiceMappingTest {
         AddSystemConfigDTO add = new AddSystemConfigDTO("display", "display.title", "Panda", "系统标题");
         UpdateSystemConfigDTO update = new UpdateSystemConfigDTO("security", "panda", "登录安全配置");
 
-        SystemConfig created = SystemConfigConvert.INSTANCE.toEntity(add);
-        SystemConfig updated = SystemConfigConvert.INSTANCE.toEntity(update);
+        SystemConfig created = SystemConfigAssembler.INSTANCE.toEntity(add);
+        SystemConfig updated = SystemConfigAssembler.INSTANCE.toEntity(update);
 
         assertThat(created.getConfigGroup()).isEqualTo("display");
         assertThat(created.getConfigKey()).isEqualTo("display.title");
@@ -309,8 +307,8 @@ class SystemServiceMappingTest {
                 .configValue("Panda")
                 .description("系统标题")
                 .build();
-        QuerySystemConfigVO query = SystemConfigConvert.INSTANCE.toQueryVO(stored);
-        FindSystemConfigVO detail = SystemConfigConvert.INSTANCE.toFindVO(stored);
+        QuerySystemConfigVO query = SystemConfigAssembler.INSTANCE.toQueryVO(stored);
+        FindSystemConfigVO detail = SystemConfigAssembler.INSTANCE.toFindVO(stored);
 
         assertThat(query.getId()).isEqualTo(88L);
         assertThat(query.getCreator()).isEqualTo(5L);
@@ -344,8 +342,8 @@ class SystemServiceMappingTest {
         update.setLink("/system/notification");
         update.setStatus(1);
 
-        SystemNotification created = SystemNotificationConvert.INSTANCE.toEntity(add);
-        SystemNotification updated = SystemNotificationConvert.INSTANCE.toEntity(update);
+        SystemNotification created = SystemNotificationAssembler.INSTANCE.toEntity(add);
+        SystemNotification updated = SystemNotificationAssembler.INSTANCE.toEntity(update);
 
         assertThat(created.getTitle()).isEqualTo("系统维护");
         assertThat(created.getCategory()).isEqualTo("system");
@@ -394,8 +392,8 @@ class SystemServiceMappingTest {
                 .publishTime(CREATED)
                 .publishEndTime(UPDATED)
                 .build();
-        QuerySystemNotificationVO query = SystemNotificationConvert.INSTANCE.toQueryVO(stored);
-        FindSystemNotificationVO detail = SystemNotificationConvert.INSTANCE.toFindVO(stored);
+        QuerySystemNotificationVO query = SystemNotificationAssembler.INSTANCE.toQueryVO(stored);
+        FindSystemNotificationVO detail = SystemNotificationAssembler.INSTANCE.toFindVO(stored);
 
         assertThat(query.getId()).isEqualTo(15L);
         assertThat(query.getCreator()).isEqualTo(1L);

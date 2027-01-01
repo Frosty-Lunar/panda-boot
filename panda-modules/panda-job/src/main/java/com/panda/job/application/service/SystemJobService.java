@@ -4,15 +4,13 @@ import com.panda.common.entity.PageResult;
 import com.panda.job.application.dto.AddSystemJobDTO;
 import com.panda.job.application.dto.QuerySystemJobDTO;
 import com.panda.job.application.dto.UpdateSystemJobDTO;
-import com.panda.job.domain.entity.SystemJob;
 import com.panda.job.application.vo.CronPreviewVO;
-import com.panda.job.framework.SystemJobHandlerVO;
 import com.panda.job.application.vo.SystemJobVO;
-import com.mybatisflex.core.service.IService;
+import com.panda.job.framework.SystemJobHandlerVO;
 
 import java.util.List;
 
-public interface SystemJobService extends IService<SystemJob> {
+public interface SystemJobService {
 
     /** 任务启用状态 */
     Integer STATUS_ENABLED = 0;

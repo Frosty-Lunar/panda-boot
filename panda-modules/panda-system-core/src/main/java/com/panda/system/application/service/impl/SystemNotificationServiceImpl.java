@@ -11,9 +11,6 @@ import com.panda.common.entity.PageResult;
 import com.panda.common.enums.NotificationChannel;
 import com.panda.common.enums.NotificationPriority;
 import com.panda.common.enums.NotificationTargetType;
-import com.panda.framework.query.AdvancedQueryBuilder;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldSpec;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldType;
 import com.panda.common.util.CollectionUtils;
 import com.panda.common.util.ThrowUtil;
 import com.panda.common.util.UrlValidationUtils;
@@ -22,25 +19,21 @@ import com.panda.system.domain.dto.notification.NotificationAttachmentDTO;
 import com.panda.system.domain.dto.notification.NotificationTargetRuleDTO;
 import com.panda.system.domain.dto.notification.QuerySystemNotificationDTO;
 import com.panda.system.domain.dto.notification.UpdateSystemNotificationDTO;
-import com.panda.system.domain.convert.SystemNotificationConvert;
+import com.panda.system.application.assembler.SystemNotificationAssembler;
 import com.panda.system.domain.entity.SystemNotification;
 import com.panda.system.domain.entity.SystemNotificationTarget;
 import com.panda.system.domain.entity.SystemRole;
 import com.panda.system.domain.entity.SystemUsers;
+import com.panda.system.domain.repository.SystemNotificationRepository;
+import com.panda.system.domain.repository.SystemNotificationTargetRepository;
+import com.panda.system.domain.repository.SystemRoleRepository;
+import com.panda.system.domain.repository.SystemUsersRepository;
 import com.panda.system.domain.vo.notification.FindSystemNotificationVO;
 import com.panda.system.domain.vo.notification.NotificationItemVO;
 import com.panda.system.domain.vo.notification.NotificationReceiptStatsVO;
 import com.panda.system.domain.vo.notification.QuerySystemNotificationVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemNotificationMapper;
-import com.panda.system.infrastructure.persistence.mapper.SystemNotificationTargetMapper;
 import com.panda.system.application.service.SystemNotificationService;
-import com.panda.system.application.service.SystemRoleService;
-import com.panda.system.application.service.SystemUsersService;
 import com.panda.system.application.service.notification.NotificationReminderSender;
-import com.mybatisflex.core.paginate.Page;
-import com.mybatisflex.core.query.QueryCondition;
-import com.mybatisflex.core.query.QueryWrapper;
-import com.mybatisflex.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,11 +51,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.panda.system.domain.entity.table.SystemNotificationTableDef.SYSTEM_NOTIFICATION;
-import static com.panda.system.domain.entity.table.SystemNotificationTargetTableDef.SYSTEM_NOTIFICATION_TARGET;
-import static com.mybatisflex.core.query.QueryMethods.bracket;
-import static com.mybatisflex.core.query.QueryMethods.exists;
-
 /**
  * 系统通知 ServiceImpl
  *
@@ -71,21 +59,7 @@ import static com.mybatisflex.core.query.QueryMethods.exists;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SystemNotificationServiceImpl
-        extends ServiceImpl<SystemNotificationMapper, SystemNotification>
-        implements SystemNotificationService {
-
-    /** 通知列表允许高级查询的字段白名单 */
-    private static final Map<String, FieldSpec> NOTIFICATION_ADVANCED_FIELDS = Map.of(
-            "title", new FieldSpec(SYSTEM_NOTIFICATION.TITLE, FieldType.TEXT),
-            "category", new FieldSpec(SYSTEM_NOTIFICATION.CATEGORY, FieldType.TEXT),
-            "priority", new FieldSpec(SYSTEM_NOTIFICATION.PRIORITY, FieldType.TEXT),
-            "targetType", new FieldSpec(SYSTEM_NOTIFICATION.TARGET_TYPE, FieldType.TEXT),
-            "status", new FieldSpec(SYSTEM_NOTIFICATION.STATUS, FieldType.NUMBER),
-            "readRequired", new FieldSpec(SYSTEM_NOTIFICATION.READ_REQUIRED, FieldType.NUMBER),
-            "createTime", new FieldSpec(SYSTEM_NOTIFICATION.CREATE_TIME, FieldType.DATETIME),
-            "publishTime", new FieldSpec(SYSTEM_NOTIFICATION.PUBLISH_TIME, FieldType.DATETIME)
-    );
+public class SystemNotificationServiceImpl implements SystemNotificationService {
 
     /** 草稿 */
     private static final Integer STATUS_DRAFT = 0;
@@ -110,10 +84,10 @@ public class SystemNotificationServiceImpl
     /** 顶部横幅单次最多展示条数（与接口层 @Max 保持一致） */
     private static final int MAX_BANNER_LIMIT = 10;
 
-    private final SystemNotificationMapper systemNotificationMapper;
-    private final SystemNotificationTargetMapper systemNotificationTargetMapper;
-    private final SystemRoleService systemRoleService;
-    private final SystemUsersService systemUsersService;
+    private final SystemNotificationRepository systemNotificationRepository;
+    private final SystemNotificationTargetRepository systemNotificationTargetRepository;
+    private final SystemRoleRepository systemRoleRepository;
+    private final SystemUsersRepository systemUsersRepository;
     /**
      * 发布提醒投递器：可选渠道以容器中真实存在的实现为准，
      * 避免出现「后台能勾选、发布后却没人发送」的空配置。
@@ -136,7 +110,7 @@ public class SystemNotificationServiceImpl
         String remindChannels = normalizeRemindChannels(dto.getRemindChannels());
         List<NotificationAttachmentDTO> attachments = normalizeAttachments(dto.getAttachments());
 
-        SystemNotification entity = SystemNotificationConvert.INSTANCE.toEntity(dto);
+        SystemNotification entity = SystemNotificationAssembler.INSTANCE.toEntity(dto);
         applyTargetRules(entity, rules);
         entity.setLink(link);
         entity.setStatus(status);
@@ -147,7 +121,7 @@ public class SystemNotificationServiceImpl
         entity.setRemindChannels(remindChannels);
         entity.setAttachments(serializeAttachments(attachments));
         entity.setSummary(resolveSummary(dto.getSummary(), dto.getContent()));
-        boolean saved = save(entity);
+        boolean saved = systemNotificationRepository.save(entity);
         if (!saved) {
             return false;
         }
@@ -174,7 +148,7 @@ public class SystemNotificationServiceImpl
         List<NotificationAttachmentDTO> attachments = normalizeAttachments(dto.getAttachments());
 
         boolean wasPublished = ObjUtil.equal(existing.getStatus(), STATUS_PUBLISHED);
-        SystemNotification entity = SystemNotificationConvert.INSTANCE.toEntity(dto);
+        SystemNotification entity = SystemNotificationAssembler.INSTANCE.toEntity(dto);
         entity.setId(id);
         applyTargetRules(entity, rules);
         entity.setStatus(status);
@@ -186,7 +160,7 @@ public class SystemNotificationServiceImpl
         entity.setRemindChannels(remindChannels);
         entity.setAttachments(serializeAttachments(attachments));
         entity.setSummary(resolveSummary(dto.getSummary(), dto.getContent()));
-        boolean updated = updateById(entity);
+        boolean updated = systemNotificationRepository.update(entity);
         if (updated) {
             replaceTargets(id, rules);
             if (!wasPublished && ObjUtil.equal(status, STATUS_PUBLISHED)) {
@@ -209,7 +183,7 @@ public class SystemNotificationServiceImpl
         SystemNotification entity = new SystemNotification();
         entity.setId(id);
         entity.setStatus(status);
-        boolean updated = updateById(entity);
+        boolean updated = systemNotificationRepository.update(entity);
         if (updated && !wasPublished && ObjUtil.equal(status, STATUS_PUBLISHED)) {
             existing.setStatus(STATUS_PUBLISHED);
             afterCommit(() -> dispatchReminders(existing));
@@ -221,39 +195,26 @@ public class SystemNotificationServiceImpl
     @Transactional(rollbackFor = Exception.class)
     public Boolean deleteNotification(Long id) {
         getRequiredNotification(id);
-        systemNotificationTargetMapper.deleteByNotificationId(id);
-        boolean removed = removeById(id);
+        systemNotificationTargetRepository.deleteByNotificationId(id);
+        boolean removed = systemNotificationRepository.removeById(id);
         ThrowUtil.throwIf(!removed, "删除通知失败！");
         return true;
     }
 
     @Override
     public PageResult<QuerySystemNotificationVO> pageNotifications(QuerySystemNotificationDTO dto) {
-        QueryWrapper queryWrapper = QueryWrapper.create()
-                .where(SYSTEM_NOTIFICATION.TITLE.like(dto.getTitle()).when(StrUtil.isNotBlank(dto.getTitle())))
-                .and(SYSTEM_NOTIFICATION.CATEGORY.eq(dto.getCategory()).when(StrUtil.isNotBlank(dto.getCategory())))
-                .and(SYSTEM_NOTIFICATION.PRIORITY.eq(dto.getPriority()).when(StrUtil.isNotBlank(dto.getPriority())))
-                .and(SYSTEM_NOTIFICATION.STATUS.eq(dto.getStatus()).when(ObjUtil.isNotEmpty(dto.getStatus())))
-                .and(SYSTEM_NOTIFICATION.CREATE_TIME.ge(dto.getStartCreateTime()).when(ObjUtil.isNotEmpty(dto.getStartCreateTime())))
-                .and(SYSTEM_NOTIFICATION.CREATE_TIME.le(dto.getEndCreateTime()).when(ObjUtil.isNotEmpty(dto.getEndCreateTime())))
-                .orderBy(SYSTEM_NOTIFICATION.CREATE_TIME, false);
-        if (StrUtil.isNotBlank(dto.getTargetType())) {
-            queryWrapper.and(audienceScopeCondition(dto.getTargetType()));
-        }
-        AdvancedQueryBuilder.apply(queryWrapper, dto.getAdvancedQuery(), NOTIFICATION_ADVANCED_FIELDS);
-
-        Page<SystemNotification> page = page(new Page<>(dto.getPageNo(), dto.getPageSize()), queryWrapper);
+        PageResult<SystemNotification> page = systemNotificationRepository.page(dto);
         Map<Long, List<Long>> targets = loadTargetIds(page.getRecords().stream().map(SystemNotification::getId).toList());
         List<QuerySystemNotificationVO> records = page.getRecords().stream()
                 .map(entity -> toQueryVO(entity, targets.getOrDefault(entity.getId(), Collections.emptyList())))
                 .toList();
-        return new PageResult<>(records, page.getTotalRow());
+        return new PageResult<>(records, page.getTotal());
     }
 
     @Override
     public FindSystemNotificationVO getNotification(Long id) {
         SystemNotification entity = getRequiredNotification(id);
-        return toFindVO(entity, systemNotificationTargetMapper.selectTargetIds(id));
+        return toFindVO(entity, systemNotificationTargetRepository.selectTargetIds(id));
     }
 
     @Override
@@ -264,8 +225,8 @@ public class SystemNotificationServiceImpl
         return NotificationReceiptStatsVO.builder()
                 .notificationId(id)
                 .readRequired(notification.getReadRequired())
-                .audienceCount(systemNotificationMapper.countAudience(id, includeAll, excludeAll))
-                .receiptCount(systemNotificationMapper.countReceipts(id))
+                .audienceCount(systemNotificationRepository.countAudience(id, includeAll, excludeAll))
+                .receiptCount(systemNotificationRepository.countReceipts(id))
                 .build();
     }
 
@@ -293,7 +254,7 @@ public class SystemNotificationServiceImpl
     private List<NotificationItemVO> channelItems(Long userId, NotificationChannel channel,
                                                   Boolean isRead, int limit) {
         ThrowUtil.requireNonNull(userId, "userId 不能为空");
-        List<NotificationItemVO> items = systemNotificationMapper.selectChannelItems(userId, channel, isRead, limit);
+        List<NotificationItemVO> items = systemNotificationRepository.selectChannelItems(userId, channel, isRead, limit);
         items.forEach(item -> item.setAttachmentList(parseAttachments(item.getAttachments())));
         return items;
     }
@@ -305,17 +266,13 @@ public class SystemNotificationServiceImpl
         int transitioned = 0;
 
         // 1) 定时公告：到达开始时间 → 已发布并推送；已过结束时间（错过窗口）→ 已过期
-        List<SystemNotification> due = list(QueryWrapper.create()
-                .where(SYSTEM_NOTIFICATION.STATUS.eq(STATUS_SCHEDULED))
-                .and(SYSTEM_NOTIFICATION.PUBLISH_TIME.isNotNull())
-                .and(SYSTEM_NOTIFICATION.PUBLISH_TIME.le(now))
-                .orderBy(SYSTEM_NOTIFICATION.PUBLISH_TIME.asc(), SYSTEM_NOTIFICATION.ID.asc()));
+        List<SystemNotification> due = systemNotificationRepository.listDueScheduled(now);
         for (SystemNotification item : due) {
             boolean windowClosed = item.getPublishEndTime() != null && !item.getPublishEndTime().isAfter(now);
             SystemNotification update = new SystemNotification();
             update.setId(item.getId());
             update.setStatus(windowClosed ? STATUS_EXPIRED : STATUS_PUBLISHED);
-            if (!updateById(update)) {
+            if (!systemNotificationRepository.update(update)) {
                 continue;
             }
             transitioned++;
@@ -326,15 +283,12 @@ public class SystemNotificationServiceImpl
         }
 
         // 2) 已发布公告：到达结束时间 → 已过期（接收者不再可见）
-        List<SystemNotification> expired = list(QueryWrapper.create()
-                .where(SYSTEM_NOTIFICATION.STATUS.eq(STATUS_PUBLISHED))
-                .and(SYSTEM_NOTIFICATION.PUBLISH_END_TIME.isNotNull())
-                .and(SYSTEM_NOTIFICATION.PUBLISH_END_TIME.le(now)));
+        List<SystemNotification> expired = systemNotificationRepository.listExpired(now);
         for (SystemNotification item : expired) {
             SystemNotification update = new SystemNotification();
             update.setId(item.getId());
             update.setStatus(STATUS_EXPIRED);
-            if (updateById(update)) {
+            if (systemNotificationRepository.update(update)) {
                 transitioned++;
             }
         }
@@ -350,13 +304,13 @@ public class SystemNotificationServiceImpl
         if (notification == null || notification.getId() == null || userId == null) {
             return false;
         }
-        return systemNotificationMapper.countVisibleNotification(notification.getId(), userId) > 0;
+        return systemNotificationRepository.countVisibleNotification(notification.getId(), userId) > 0;
     }
 
     // ==================== 内部方法 ====================
 
     private SystemNotification getRequiredNotification(Long id) {
-        SystemNotification entity = getById(id);
+        SystemNotification entity = systemNotificationRepository.findById(id);
         ThrowUtil.requireNonNull(entity, "通知不存在！");
         return entity;
     }
@@ -459,14 +413,14 @@ public class SystemNotificationServiceImpl
     }
 
     private void validateRoleTargets(Set<Long> roleIds) {
-        List<SystemRole> roles = systemRoleService.listByIds(roleIds);
+        List<SystemRole> roles = systemRoleRepository.findByIds(roleIds);
         ThrowUtil.throwIf(roles.size() != roleIds.size(), "存在无效角色，无法创建通知！");
         boolean hasInvalidRole = roles.stream().anyMatch(role -> !CommonStatusEnum.isEnable(role.getStatus()));
         ThrowUtil.throwIf(hasInvalidRole, "存在未启用角色，无法创建通知！");
     }
 
     private void validateUserTargets(Set<Long> userIds) {
-        List<SystemUsers> users = systemUsersService.listByIds(userIds);
+        List<SystemUsers> users = systemUsersRepository.findByIds(userIds);
         ThrowUtil.throwIf(users.size() != userIds.size(), "存在无效用户，无法创建通知！");
         boolean hasDisabledUser = users.stream().anyMatch(user -> !CommonStatusEnum.isEnable(user.getStatus()));
         ThrowUtil.throwIf(hasDisabledUser, "存在未启用用户，无法创建通知！");
@@ -621,7 +575,7 @@ public class SystemNotificationServiceImpl
     }
 
     private void replaceTargets(Long notificationId, List<NotificationTargetRuleDTO> rules) {
-        systemNotificationTargetMapper.deleteByNotificationId(notificationId);
+        systemNotificationTargetRepository.deleteByNotificationId(notificationId);
         List<SystemNotificationTarget> targets = new ArrayList<>();
         for (NotificationTargetRuleDTO rule : rules) {
             if (NotificationTargetType.ALL.getCode().equals(rule.getTargetType())) {
@@ -637,7 +591,7 @@ public class SystemNotificationServiceImpl
             }
         }
         if (CollUtil.isNotEmpty(targets)) {
-            systemNotificationTargetMapper.insertBatch(targets);
+            systemNotificationTargetRepository.saveBatch(targets);
         }
     }
 
@@ -645,7 +599,7 @@ public class SystemNotificationServiceImpl
         if (CollUtil.isEmpty(notificationIds)) {
             return Collections.emptyMap();
         }
-        return systemNotificationTargetMapper.selectByNotificationIds(notificationIds).stream()
+        return systemNotificationTargetRepository.selectByNotificationIds(notificationIds).stream()
                 .collect(Collectors.groupingBy(
                         SystemNotificationTarget::getNotificationId,
                         Collectors.mapping(SystemNotificationTarget::getTargetId, Collectors.toList())
@@ -656,31 +610,6 @@ public class SystemNotificationServiceImpl
      * 发布范围筛选：主表 target_type 恒为 RULES，按「规则段实际包含的受众类型」匹配，
      * 让管理端的「目标类型」筛选真正命中数据（否则恒为空）。
      */
-    private QueryCondition audienceScopeCondition(String targetTypeCode) {
-        NotificationTargetType type = NotificationTargetType.of(targetTypeCode);
-        ThrowUtil.throwIf(type == null, "通知目标类型非法！");
-        if (NotificationTargetType.RULES == type) {
-            return SYSTEM_NOTIFICATION.TARGET_TYPE.eq(NotificationTargetType.RULES.getCode());
-        }
-        if (NotificationTargetType.ALL == type) {
-            QueryCondition includeAll = SYSTEM_NOTIFICATION.TARGET_INCLUDE_ALL.eq(1);
-            QueryCondition legacyAll = SYSTEM_NOTIFICATION.TARGET_TYPE.eq(NotificationTargetType.ALL.getCode());
-            return bracket(includeAll.or(legacyAll));
-        }
-        QueryCondition legacyScoped = SYSTEM_NOTIFICATION.TARGET_TYPE.eq(type.getCode());
-        QueryCondition segmentHit = com.mybatisflex.core.query.QueryMethods.exists(includedTargetSegment(type.getCode()));
-        return bracket(legacyScoped.or(segmentHit));
-    }
-
-    /** 规则段中是否存在指定受众类型的「包含」明细。 */
-    private QueryWrapper includedTargetSegment(String targetTypeCode) {
-        return QueryWrapper.create()
-                .from(SYSTEM_NOTIFICATION_TARGET)
-                .where(SYSTEM_NOTIFICATION_TARGET.NOTIFICATION_ID.eq(SYSTEM_NOTIFICATION.ID))
-                .and(SYSTEM_NOTIFICATION_TARGET.MODE.eq(MODE_INCLUDE))
-                .and(SYSTEM_NOTIFICATION_TARGET.TARGET_TYPE.eq(targetTypeCode));
-    }
-
     private void afterCommit(Runnable task) {
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -725,7 +654,7 @@ public class SystemNotificationServiceImpl
     }
 
     private QuerySystemNotificationVO toQueryVO(SystemNotification entity, List<Long> targetIds) {
-        QuerySystemNotificationVO vo = SystemNotificationConvert.INSTANCE.toQueryVO(entity);
+        QuerySystemNotificationVO vo = SystemNotificationAssembler.INSTANCE.toQueryVO(entity);
         vo.setTargetIds(targetIds);
         vo.setTargetRules(parseRules(entity.getTargetRules()));
         vo.setAttachments(parseAttachments(entity.getAttachments()));
@@ -734,7 +663,7 @@ public class SystemNotificationServiceImpl
     }
 
     private FindSystemNotificationVO toFindVO(SystemNotification entity, List<Long> targetIds) {
-        FindSystemNotificationVO vo = SystemNotificationConvert.INSTANCE.toFindVO(entity);
+        FindSystemNotificationVO vo = SystemNotificationAssembler.INSTANCE.toFindVO(entity);
         vo.setTargetIds(targetIds);
         vo.setTargetRules(parseRules(entity.getTargetRules()));
         vo.setAttachments(parseAttachments(entity.getAttachments()));

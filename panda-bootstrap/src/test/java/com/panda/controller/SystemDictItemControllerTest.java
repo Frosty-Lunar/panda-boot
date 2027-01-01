@@ -45,16 +45,6 @@ class SystemDictItemControllerTest {
     }
 
     @Test
-    void getDictDataVersionDelegatesToTheService() {
-        when(systemDictItemService.getDictDataVersion()).thenReturn(7L);
-
-        CommonResult<Long> result = systemDictItemController.getDictDataVersion();
-
-        assertSame(7L, result.getData());
-        verify(systemDictItemService).getDictDataVersion();
-    }
-
-    @Test
     void listDictItemsByTypeCodesTrimsAndIgnoresBlankCodes() {
         List<String> typeCodes = List.of(DictTypeConstants.LOGIN_STATUS, DictTypeConstants.LOGIN_TYPE);
         List<QueryAllSystemDictVO> expected = List.of(dictItem(DictTypeConstants.LOGIN_STATUS, "1"));

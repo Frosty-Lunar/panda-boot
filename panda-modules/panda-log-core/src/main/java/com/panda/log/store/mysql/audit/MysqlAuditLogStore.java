@@ -6,12 +6,14 @@ import com.panda.api.log.LogActor;
 import com.panda.api.log.LogType;
 import com.panda.log.api.AuditLogPage;
 import com.panda.log.api.AuditLogQuery;
+import com.panda.log.store.mysql.dataobject.AuditLogDO;
+import com.panda.log.store.mysql.mapper.AuditLogMapper;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 
 import java.util.Optional;
 
-import static com.panda.log.store.mysql.audit.table.AuditLogEntityTableDef.AUDIT_LOG_ENTITY;
+import static com.panda.log.store.mysql.dataobject.table.AuditLogDOTableDef.AUDIT_LOG_DO;
 
 /** Internal store; the enclosing storage owns write transactions. */
 public class MysqlAuditLogStore {
@@ -22,7 +24,7 @@ public class MysqlAuditLogStore {
     }
 
     public void save(AuditLogEvent event) {
-        var row = new AuditLogEntity();
+        var row = new AuditLogDO();
         row.setLogType(event.type().name());
         row.setRecordedAt(event.recordedAt());
         row.setUserId(event.actor().userId());
@@ -38,7 +40,7 @@ public class MysqlAuditLogStore {
     }
 
     public AuditLogPage findAuditLogs(AuditLogQuery query) {
-        var table = AUDIT_LOG_ENTITY;
+        var table = AUDIT_LOG_DO;
         QueryWrapper wrapper = QueryWrapper.create().select(table.ALL_COLUMNS).from(table)
                 .where(table.LOG_TYPE.eq(query.type() == null ? null : query.type().name()).when(query.type() != null))
                 .and(table.BUSINESS_TYPE.eq(query.businessType()).when(hasText(query.businessType())))
@@ -47,7 +49,7 @@ public class MysqlAuditLogStore {
                 .and(table.RECORDED_AT.ge(query.startTime()).when(query.startTime() != null))
                 .and(table.RECORDED_AT.le(query.endTime()).when(query.endTime() != null))
                 .orderBy(table.RECORDED_AT, false).orderBy(table.ID, false);
-        Page<AuditLogEntity> page = mapper.paginate(new Page<>(query.pageNo(), query.pageSize()), wrapper);
+        Page<AuditLogDO> page = mapper.paginate(new Page<>(query.pageNo(), query.pageSize()), wrapper);
         return new AuditLogPage(page.getRecords().stream().map(MysqlAuditLogStore::record).toList(), page.getTotalRow());
     }
 
@@ -55,7 +57,7 @@ public class MysqlAuditLogStore {
         return Optional.ofNullable(mapper.selectOneById(id)).map(MysqlAuditLogStore::record);
     }
 
-    private static AuditLogRecord record(AuditLogEntity row) {
+    private static AuditLogRecord record(AuditLogDO row) {
         return new AuditLogRecord(row.getId(), new AuditLogEvent(LogType.valueOf(row.getLogType()),
                 row.getRecordedAt(), new LogActor(row.getUserId(), row.getUsername(), null, row.getTraceId()),
                 row.getBusinessType(), row.getBusinessId(), row.getAction(), row.getDetail()));

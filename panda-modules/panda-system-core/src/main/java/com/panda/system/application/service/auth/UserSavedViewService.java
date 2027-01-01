@@ -2,10 +2,10 @@ package com.panda.system.application.service.auth;
 
 import com.panda.common.exception.BusinessException;
 import com.panda.system.application.service.auth.UserSavedViewPolicy.Edit;
+import com.panda.system.domain.repository.SystemUserSavedViewRepository;
+import com.panda.system.domain.repository.SystemUserSavedViewRepository.Row;
 import com.panda.system.domain.vo.view.UserSavedView;
 import com.panda.system.domain.vo.view.UserSavedView.Snapshot;
-import com.panda.system.infrastructure.persistence.mapper.SystemUserSavedViewMapper;
-import com.panda.system.infrastructure.persistence.mapper.SystemUserSavedViewMapper.Row;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -18,14 +18,14 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class UserSavedViewService {
-    private final SystemUserSavedViewMapper mapper;
+    private final SystemUserSavedViewRepository repository;
     private final ObjectMapper objectMapper;
     private final UserPageViewTemplatePolicy pageKeyPolicy;
     private final UserSavedViewPolicy policy;
 
     public List<UserSavedView> list(long userId, String pageKey) {
         pageKeyPolicy.validatePageKey(pageKey);
-        return mapper.list(userId, pageKey).stream().map(row -> new UserSavedView(
+        return repository.list(userId, pageKey).stream().map(row -> new UserSavedView(
                 row.id(), row.name(), row.isDefault(), row.version(),
                 objectMapper.readValue(row.snapshot(), Snapshot.class))).toList();
     }
@@ -37,7 +37,7 @@ public class UserSavedViewService {
         lockOwner(userId);
         prepareDefault(userId, pageKey, row);
         try {
-            mapper.insert(userId, pageKey, row);
+            repository.insert(userId, pageKey, row);
         } catch (DuplicateKeyException exception) {
             throw duplicateName();
         }
@@ -53,7 +53,7 @@ public class UserSavedViewService {
         requireVersion(userId, pageKey, id, edit.version());
         prepareDefault(userId, pageKey, row);
         try {
-            if (mapper.update(userId, pageKey, row, edit.version()) != 1) {
+            if (repository.update(userId, pageKey, row, edit.version()) != 1) {
                 throw staleVersion();
             }
         } catch (DuplicateKeyException exception) {
@@ -68,7 +68,7 @@ public class UserSavedViewService {
         policy.validateIdentity(id, version);
         lockOwner(userId);
         requireVersion(userId, pageKey, id, version);
-        if (mapper.delete(userId, pageKey, id, version) != 1) {
+        if (repository.delete(userId, pageKey, id, version) != 1) {
             throw staleVersion();
         }
         return true;
@@ -83,13 +83,13 @@ public class UserSavedViewService {
     }
 
     private void lockOwner(long userId) {
-        if (mapper.lockOwner(userId) == null) {
+        if (repository.lockOwner(userId) == null) {
             throw new BusinessException(404, "用户不存在");
         }
     }
 
     private void requireVersion(long userId, String pageKey, String id, int version) {
-        Integer stored = mapper.findVersion(userId, pageKey, id);
+        Integer stored = repository.findVersion(userId, pageKey, id);
         if (stored == null) {
             throw new BusinessException(404, "筛选视图不存在");
         }
@@ -100,7 +100,7 @@ public class UserSavedViewService {
 
     private void prepareDefault(long userId, String pageKey, Row row) {
         if (row.isDefault()) {
-            mapper.clearOtherDefault(userId, pageKey, row.id());
+            repository.clearOtherDefault(userId, pageKey, row.id());
         }
     }
 

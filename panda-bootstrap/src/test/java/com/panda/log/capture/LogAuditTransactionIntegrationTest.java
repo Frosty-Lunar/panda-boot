@@ -3,8 +3,8 @@ package com.panda.log.capture;
 import com.panda.api.log.LogActor;
 import com.panda.api.log.LogAuditApi;
 import com.panda.api.log.LogScope;
-import com.panda.log.store.mysql.audit.AuditLogEntity;
-import com.panda.log.store.mysql.audit.AuditLogMapper;
+import com.panda.log.store.mysql.dataobject.AuditLogDO;
+import com.panda.log.store.mysql.mapper.AuditLogMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,7 +68,7 @@ class LogAuditTransactionIntegrationTest {
 
     private void writeBusinessMarker() {
         // Use the same MyBatis-Flex transaction mechanism as business mappers, without touching business data.
-        var marker = new AuditLogEntity();
+        var marker = new AuditLogDO();
         marker.setId(UUID.randomUUID().getMostSignificantBits() | Long.MIN_VALUE);
         marker.setLogType("OPERATION");
         marker.setRecordedAt(java.time.LocalDateTime.now());

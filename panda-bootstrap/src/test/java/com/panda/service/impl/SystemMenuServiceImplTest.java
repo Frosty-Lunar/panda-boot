@@ -8,12 +8,11 @@ import com.panda.common.exception.BusinessException;
 import com.panda.system.domain.dto.menu.AddSystemMenuDTO;
 import com.panda.system.domain.dto.menu.UpdateSystemMenuDTO;
 import com.panda.system.domain.entity.SystemMenu;
+import com.panda.system.domain.repository.SystemMenuRepository;
 import com.panda.system.application.service.SystemCacheInvalidationService;
 import com.panda.system.application.service.SystemCacheService;
 import com.panda.system.application.service.SystemRoleMenuService;
 import com.panda.system.application.service.SystemRoleService;
-import com.mybatisflex.core.query.QueryCondition;
-import com.mybatisflex.core.query.QueryWrapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,10 +20,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.io.Serializable;
 import java.lang.reflect.Method;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.List;
 
 import static com.panda.common.constant.CommonConstant.ID_ROOT;
@@ -33,8 +29,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class SystemMenuServiceImplTest {
@@ -47,16 +50,19 @@ class SystemMenuServiceImplTest {
     private SystemCacheService systemCacheService;
     @Mock
     private SystemCacheInvalidationService systemCacheInvalidationService;
+    @Mock
+    private SystemMenuRepository systemMenuRepository;
 
-    private CapturingSystemMenuService systemMenuService;
+    private SystemMenuServiceImpl systemMenuService;
 
     @BeforeEach
     void setUp() {
-        systemMenuService = new CapturingSystemMenuService(
+        systemMenuService = new SystemMenuServiceImpl(
                 systemRoleMenuService,
                 systemRoleService,
                 systemCacheService,
-                systemCacheInvalidationService
+                systemCacheInvalidationService,
+                systemMenuRepository
         );
     }
 
@@ -107,18 +113,14 @@ class SystemMenuServiceImplTest {
 
     @Test
     void appendParentMenusLoadsMissingParentsInBatchesByHierarchyLevel() throws Exception {
-        SystemMenu firstLeaf = menu(10L, 2L);
-        SystemMenu secondLeaf = menu(11L, 3L);
-        systemMenuService.parentMenuLayers(
-                List.of(menu(2L, 1L), menu(3L, 1L)),
-                List.of(menu(1L, ID_ROOT))
-        );
+        when(systemMenuRepository.findByIds(anyCollection()))
+                .thenReturn(List.of(menu(2L, 1L), menu(3L, 1L)), List.of(menu(1L, ID_ROOT)));
 
-        List<SystemMenu> result = invokeAppendParentMenus(List.of(firstLeaf, secondLeaf));
+        List<SystemMenu> result = invokeAppendParentMenus(List.of(menu(10L, 2L), menu(11L, 3L)));
 
         assertEquals(List.of(10L, 11L, 2L, 3L, 1L), result.stream().map(SystemMenu::getId).toList());
-        assertEquals(2, systemMenuService.parentMenuBatchQueryCount);
-        assertEquals(0, systemMenuService.getByIdCalls);
+        verify(systemMenuRepository, times(2)).findByIds(anyCollection());
+        verify(systemMenuRepository, never()).findById(anyLong());
     }
 
     @SuppressWarnings("unchecked")
@@ -139,8 +141,7 @@ class SystemMenuServiceImplTest {
 
     @Test
     void failedMenuCreationDoesNotInvalidateCaches() {
-        systemMenuService.existsResults(false, false);
-        systemMenuService.saveResult = false;
+        when(systemMenuRepository.save(any())).thenReturn(false);
 
         assertFalse(systemMenuService.addSystemMenu(validAddDto()));
 
@@ -149,8 +150,8 @@ class SystemMenuServiceImplTest {
 
     @Test
     void failedMenuUpdateDoesNotInvalidateCaches() {
-        systemMenuService.existsResults(true, false, false);
-        systemMenuService.updateResult = false;
+        when(systemMenuRepository.existsById(42L)).thenReturn(true);
+        when(systemMenuRepository.update(any())).thenReturn(false);
 
         assertFalse(systemMenuService.updateSystemMenu(validUpdateDto(42L)));
 
@@ -159,8 +160,8 @@ class SystemMenuServiceImplTest {
 
     @Test
     void failedMenuDeletionLeavesRoleRelationsAndCachesUntouched() {
-        systemMenuService.existsResults(false, true);
-        systemMenuService.removeResult = false;
+        when(systemMenuRepository.existsById(42L)).thenReturn(true);
+        when(systemMenuRepository.removeById(42L)).thenReturn(false);
 
         assertFalse(systemMenuService.deleteSystemMenu(42L));
 
@@ -169,7 +170,8 @@ class SystemMenuServiceImplTest {
 
     @Test
     void successfulMenuDeletionRemovesRelationsAfterTheMenuAndThenInvalidatesCaches() {
-        systemMenuService.existsResults(false, true);
+        when(systemMenuRepository.existsById(42L)).thenReturn(true);
+        when(systemMenuRepository.removeById(42L)).thenReturn(true);
 
         assertTrue(systemMenuService.deleteSystemMenu(42L));
 
@@ -205,66 +207,5 @@ class SystemMenuServiceImplTest {
         dto.setPath("/menu-management");
         dto.setStatus(CommonStatusEnum.ENABLE.getStatus());
         return dto;
-    }
-
-    private static final class CapturingSystemMenuService extends SystemMenuServiceImpl {
-        private final Deque<Boolean> existsResults = new ArrayDeque<>();
-        private boolean saveResult = true;
-        private boolean updateResult = true;
-        private boolean removeResult = true;
-        private final Deque<List<SystemMenu>> parentMenuLayers = new ArrayDeque<>();
-        private int parentMenuBatchQueryCount;
-        private int getByIdCalls;
-
-        private CapturingSystemMenuService(SystemRoleMenuService systemRoleMenuService,
-                                           SystemRoleService systemRoleService,
-                                           SystemCacheService systemCacheService,
-                                           SystemCacheInvalidationService systemCacheInvalidationService) {
-            super(systemRoleMenuService, systemRoleService, systemCacheService, systemCacheInvalidationService);
-        }
-
-        private void existsResults(Boolean... results) {
-            for (Boolean result : results) {
-                existsResults.addLast(result);
-            }
-        }
-
-        private void parentMenuLayers(List<SystemMenu>... layers) {
-            for (List<SystemMenu> layer : layers) {
-                parentMenuLayers.addLast(layer);
-            }
-        }
-
-        @Override
-        public SystemMenu getById(Serializable id) {
-            getByIdCalls++;
-            throw new AssertionError("appendParentMenus must not load parents one at a time");
-        }
-
-        @Override
-        public List<SystemMenu> list(QueryWrapper queryWrapper) {
-            parentMenuBatchQueryCount++;
-            return parentMenuLayers.isEmpty() ? List.of() : parentMenuLayers.removeFirst();
-        }
-
-        @Override
-        public boolean exists(QueryCondition queryCondition) {
-            return existsResults.removeFirst();
-        }
-
-        @Override
-        public boolean save(SystemMenu entity) {
-            return saveResult;
-        }
-
-        @Override
-        public boolean updateById(SystemMenu entity) {
-            return updateResult;
-        }
-
-        @Override
-        public boolean removeById(Serializable id) {
-            return removeResult;
-        }
     }
 }

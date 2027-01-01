@@ -3,23 +3,25 @@ package com.panda.system.application.service.impl;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.CollectionUtil;
 import com.panda.common.constant.CacheConstant;
-import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import com.panda.common.constant.CommonStatusEnum;
+import com.panda.common.util.CollectionUtils;
+import com.panda.common.util.ThrowUtil;
+import com.panda.system.application.service.SystemCacheInvalidationService;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.SystemPermissionService;
+import com.panda.system.application.service.SystemRoleMenuService;
+import com.panda.system.application.service.SystemRoleService;
+import com.panda.system.application.service.SystemUserRoleService;
+import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import com.panda.system.domain.dto.permission.AssignRoleMenuDTO;
 import com.panda.system.domain.dto.permission.AssignUserRoleDTO;
 import com.panda.system.domain.entity.SystemRole;
 import com.panda.system.domain.entity.SystemRoleMenu;
 import com.panda.system.domain.entity.SystemUserRole;
-import com.panda.system.application.service.SystemMenuService;
-import com.panda.system.application.service.SystemCacheService;
-import com.panda.system.application.service.SystemPermissionService;
-import com.panda.system.application.service.SystemRoleMenuService;
-import com.panda.system.application.service.SystemRoleService;
-import com.panda.system.application.service.SystemCacheInvalidationService;
-import com.panda.system.application.service.SystemUserRoleService;
-import com.panda.common.util.CollectionUtils;
-import com.panda.common.util.ThrowUtil;
-import com.mybatisflex.core.query.QueryWrapper;
+import com.panda.system.domain.repository.SystemMenuRepository;
+import com.panda.system.domain.repository.SystemRoleMenuRepository;
+import com.panda.system.domain.repository.SystemRoleRepository;
+import com.panda.system.domain.repository.SystemUserRoleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -27,27 +29,29 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Collections;
-import java.util.List;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.panda.system.domain.entity.table.SystemMenuTableDef.SYSTEM_MENU;
-import static com.panda.system.domain.entity.table.SystemRoleMenuTableDef.SYSTEM_ROLE_MENU;
-import static com.panda.system.domain.entity.table.SystemUserRoleTableDef.SYSTEM_USER_ROLE;
+import com.panda.security.auth.AuthenticationRevocationCoordinator;
+
 import static com.panda.common.util.CollectionUtils.convertSet;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SystemPermissionServiceImpl implements SystemPermissionService {
+    private final AuthenticationRevocationCoordinator revocations;
     private final SystemUserRoleService systemUserRoleService;
     private final SystemRoleMenuService systemRoleMenuService;
-    private final SystemMenuService systemMenuService;
     private final SystemRoleService systemRoleService;
     private final SystemCacheService systemCacheService;
     private final SystemCacheInvalidationService systemCacheInvalidationService;
-    private final com.panda.system.application.service.SystemAccountSecurityService accountSecurityService;
+    private final SystemMenuRepository systemMenuRepository;
+    private final SystemRoleMenuRepository systemRoleMenuRepository;
+    private final SystemUserRoleRepository systemUserRoleRepository;
+    private final SystemRoleRepository systemRoleRepository;
 
     @Override
     public Set<Long> queryRoleMenus(Long roleId) {
@@ -67,9 +71,7 @@ public class SystemPermissionServiceImpl implements SystemPermissionService {
         // 获得角色拥有菜单编号
         Set<Long> menuIds = systemRoleMenuService.getMenuIdsByRoleIds(Collections.singleton(roleId));
         if (CollUtil.isNotEmpty(menuIdList)) {
-            long validCount = systemMenuService.count(QueryWrapper.create()
-                    .where(SYSTEM_MENU.ID.in(menuIdList))
-                    .where(SYSTEM_MENU.STATUS.eq(CommonStatusEnum.ENABLE.getStatus())));
+            long validCount = systemMenuRepository.countEnabledByIds(menuIdList);
             ThrowUtil.throwIf(validCount != menuIdList.size(), "分配的菜单节点不存在、已删除或已禁用！");
         }
         // 计算新增和删除的菜单编号
@@ -77,7 +79,7 @@ public class SystemPermissionServiceImpl implements SystemPermissionService {
         Collection<Long> deleteMenuIds = CollUtil.subtract(menuIds, menuIdList);
         // 执行新增和删除。对于已经授权的菜单，不用做任何处理
         if (CollUtil.isNotEmpty(createMenuIds)) {
-            boolean saved = systemRoleMenuService.saveBatch(CollectionUtils.convertList(createMenuIds, menuId -> {
+            boolean saved = systemRoleMenuRepository.saveBatch(CollectionUtils.convertList(createMenuIds, menuId -> {
                 SystemRoleMenu systemRoleMenu = new SystemRoleMenu();
                 systemRoleMenu.setRoleId(roleId);
                 systemRoleMenu.setMenuId(menuId);
@@ -86,8 +88,7 @@ public class SystemPermissionServiceImpl implements SystemPermissionService {
             ThrowUtil.throwIf(!saved, "保存角色菜单关联失败！");
         }
         if (CollUtil.isNotEmpty(deleteMenuIds)) {
-            boolean removed = systemRoleMenuService.remove(
-                    SYSTEM_ROLE_MENU.ROLE_ID.eq(roleId).and(SYSTEM_ROLE_MENU.MENU_ID.in(deleteMenuIds)));
+            boolean removed = systemRoleMenuRepository.deleteByRoleIdAndMenuIds(roleId, deleteMenuIds);
             ThrowUtil.throwIf(!removed, "删除角色菜单关联失败！");
         }
         log.info("角色菜单分配完成，角色ID: {}, 新增菜单: {}, 删除菜单: {}",
@@ -99,13 +100,7 @@ public class SystemPermissionServiceImpl implements SystemPermissionService {
     @Override
     public Set<Long> getUserRoles(Long userId) {
         return systemCacheService.getOrLoad(SystemBusinessCacheTypes.USER_ROLE_IDS, String.valueOf(userId),
-                () -> {
-                    var queryWrapper = QueryWrapper.create()
-                            .select(SYSTEM_USER_ROLE.ROLE_ID)
-                            .from(SYSTEM_USER_ROLE)
-                            .where(SYSTEM_USER_ROLE.USER_ID.eq(userId));
-                    return convertSet(systemUserRoleService.list(queryWrapper), SystemUserRole::getRoleId);
-                },
+                () -> convertSet(systemUserRoleRepository.listByUserId(userId), SystemUserRole::getRoleId),
                 CacheConstant.CACHE_TTL_LONG
         );
     }
@@ -114,13 +109,11 @@ public class SystemPermissionServiceImpl implements SystemPermissionService {
     @Transactional(rollbackFor = Exception.class)
     public Boolean assignUserRole(AssignUserRoleDTO assignUserRoleDTO) {
         Set<Long> roleIdList = normalizeOptionalBatchIds(assignUserRoleDTO.getRoleIds());
-        // 先锁定账号并推进版本，与角色关系变更在同一事务中提交。
-        accountSecurityService.advanceVersion(assignUserRoleDTO.getUserId());
+        Long userId = assignUserRoleDTO.getUserId();
 
-        Set<Long> dbRoleIds = convertSet(systemUserRoleService.getRolesByUserId(assignUserRoleDTO.getUserId()),
-                SystemUserRole::getRoleId);
+        Set<Long> dbRoleIds = convertSet(systemUserRoleRepository.listByUserId(userId), SystemUserRole::getRoleId);
         if (CollUtil.isNotEmpty(roleIdList)) {
-            List<SystemRole> targetRoles = systemRoleService.listByIds(roleIdList);
+            List<SystemRole> targetRoles = systemRoleRepository.findByIds(roleIdList);
             ThrowUtil.throwIf(targetRoles.size() != roleIdList.size(), "存在无效角色，无法分配！");
             boolean hasDisabledRole = targetRoles.stream()
                     .anyMatch(role -> !CommonStatusEnum.isEnable(role.getStatus()));
@@ -130,22 +123,24 @@ public class SystemPermissionServiceImpl implements SystemPermissionService {
         Collection<Long> addRoleIds = CollUtil.subtract(roleIdList, dbRoleIds);
         Collection<Long> deleteRoleIds = CollUtil.subtract(dbRoleIds, roleIdList);
         if (!CollectionUtil.isEmpty(addRoleIds)) {
-            boolean saved = systemUserRoleService.saveBatch(CollectionUtils.convertList(addRoleIds, roleId -> {
+            boolean saved = systemUserRoleRepository.saveBatch(CollectionUtils.convertList(addRoleIds, roleId -> {
                 SystemUserRole systemUserRole = new SystemUserRole();
-                systemUserRole.setUserId(assignUserRoleDTO.getUserId());
+                systemUserRole.setUserId(userId);
                 systemUserRole.setRoleId(roleId);
                 return systemUserRole;
             }));
             ThrowUtil.throwIf(!saved, "保存用户角色关联失败！");
         }
         if (!CollectionUtil.isEmpty(deleteRoleIds)) {
-            boolean removed = systemUserRoleService.remove(SYSTEM_USER_ROLE.USER_ID.eq(assignUserRoleDTO.getUserId())
-                    .and(SYSTEM_USER_ROLE.ROLE_ID.in(deleteRoleIds)));
+            boolean removed = systemUserRoleRepository.deleteByUserIdAndRoleIds(userId, deleteRoleIds);
             ThrowUtil.throwIf(!removed, "删除用户角色关联失败！");
         }
         log.info("用户角色分配完成，用户ID: {}, 新增角色: {}, 删除角色: {}",
-                assignUserRoleDTO.getUserId(), addRoleIds.size(), deleteRoleIds.size());
-        systemCacheInvalidationService.invalidateUserRoles(assignUserRoleDTO.getUserId());
+                userId, addRoleIds.size(), deleteRoleIds.size());
+        systemCacheInvalidationService.invalidateUserRoles(userId);
+        if (!addRoleIds.isEmpty() || !deleteRoleIds.isEmpty()) {
+            revocations.revokeAccountAfterCommit(userId);
+        }
         return true;
     }
 
@@ -172,7 +167,7 @@ public class SystemPermissionServiceImpl implements SystemPermissionService {
     }
 
     private SystemRole requireRoleExists(Long roleId) {
-        SystemRole role = systemRoleService.getById(roleId);
+        SystemRole role = systemRoleRepository.findById(roleId);
         ThrowUtil.throwIf(role == null, "分配的角色不存在或已删除！");
         return role;
     }

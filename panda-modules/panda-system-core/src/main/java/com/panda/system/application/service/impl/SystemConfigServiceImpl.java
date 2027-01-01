@@ -1,40 +1,31 @@
 package com.panda.system.application.service.impl;
 
 import cn.hutool.core.util.StrUtil;
-import com.mybatisflex.core.paginate.Page;
-import com.mybatisflex.core.query.QueryWrapper;
-import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.panda.common.constant.CommonConstant;
 import com.panda.common.entity.PageResult;
 import com.panda.common.exception.BusinessException;
-import com.panda.framework.query.AdvancedQueryBuilder;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldSpec;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldType;
 import com.panda.common.util.CollectionUtils;
 import com.panda.common.util.ExcelUtils;
 import com.panda.common.util.ThrowUtil;
 import com.panda.system.api.config.ProductNamespaceConfigReader;
-import com.panda.system.domain.dto.config.AddSystemConfigDTO;
-import com.panda.system.domain.dto.config.QuerySystemConfigDTO;
-import com.panda.system.domain.dto.config.UpdateSystemConfigDTO;
-import com.panda.system.domain.convert.SystemConfigConvert;
-import com.panda.system.domain.entity.SystemConfig;
-import com.panda.system.domain.vo.config.FindSystemConfigVO;
-import com.panda.system.domain.vo.config.QuerySystemConfigVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemConfigMapper;
+import com.panda.system.application.assembler.SystemConfigAssembler;
 import com.panda.system.application.service.SystemCacheService;
 import com.panda.system.application.service.SystemConfigService;
 import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
+import com.panda.system.domain.dto.config.AddSystemConfigDTO;
+import com.panda.system.domain.dto.config.QuerySystemConfigDTO;
+import com.panda.system.domain.dto.config.UpdateSystemConfigDTO;
+import com.panda.system.domain.entity.SystemConfig;
+import com.panda.system.domain.repository.SystemConfigRepository;
+import com.panda.system.domain.vo.config.FindSystemConfigVO;
+import com.panda.system.domain.vo.config.QuerySystemConfigVO;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-
-import static com.panda.system.domain.entity.table.SystemConfigTableDef.SYSTEM_CONFIG;
 
 /**
  * 系统配置表读写实现。
@@ -45,20 +36,9 @@ import static com.panda.system.domain.entity.table.SystemConfigTableDef.SYSTEM_C
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, SystemConfig>
-        implements SystemConfigService, ProductNamespaceConfigReader {
+public class SystemConfigServiceImpl implements SystemConfigService, ProductNamespaceConfigReader {
 
-    /** 配置列表允许高级查询的字段白名单 */
-    private static final Map<String, FieldSpec> CONFIG_ADVANCED_FIELDS = Map.of(
-            "configGroup", new FieldSpec(SYSTEM_CONFIG.CONFIG_GROUP, FieldType.TEXT),
-            "configKey", new FieldSpec(SYSTEM_CONFIG.CONFIG_KEY, FieldType.TEXT),
-            "configValue", new FieldSpec(SYSTEM_CONFIG.CONFIG_VALUE, FieldType.TEXT),
-            "description", new FieldSpec(SYSTEM_CONFIG.DESCRIPTION, FieldType.TEXT),
-            "createTime", new FieldSpec(SYSTEM_CONFIG.CREATE_TIME, FieldType.DATETIME),
-            "updateTime", new FieldSpec(SYSTEM_CONFIG.UPDATE_TIME, FieldType.DATETIME)
-    );
-
-    private final SystemConfigMapper systemConfigMapper;
+    private final SystemConfigRepository systemConfigRepository;
     private final SystemCacheService systemCacheService;
 
     @Override
@@ -84,17 +64,14 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
 
     @Override
     public Optional<String> find(String key) {
-        SystemConfig config = systemConfigMapper.selectOneByQuery(
-                QueryWrapper.create().where(SYSTEM_CONFIG.CONFIG_KEY.eq(key)));
-        return Optional.ofNullable(config).map(SystemConfig::getConfigValue);
+        return systemConfigRepository.findByKey(key).map(SystemConfig::getConfigValue);
     }
 
     @Override
     public void updateValue(String key, String value, String description) {
-        SystemConfig existing = systemConfigMapper.selectOneByQuery(
-                QueryWrapper.create().where(SYSTEM_CONFIG.CONFIG_KEY.eq(key)));
+        SystemConfig existing = systemConfigRepository.findByKey(key).orElse(null);
         if (existing == null) {
-            systemConfigMapper.insert(SystemConfig.builder()
+            systemConfigRepository.save(SystemConfig.builder()
                     .configKey(key)
                     .configValue(value)
                     .description(description)
@@ -104,7 +81,7 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
             if (description != null && !description.isBlank()) {
                 existing.setDescription(description);
             }
-            systemConfigMapper.update(existing);
+            systemConfigRepository.update(existing);
         }
         evictQuietly(key);
     }
@@ -113,28 +90,14 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
 
     @Override
     public List<String> listGroups() {
-        return listAs(QueryWrapper.create()
-                        .select(SYSTEM_CONFIG.CONFIG_GROUP)
-                        .where(SYSTEM_CONFIG.CONFIG_GROUP.isNotNull())
-                        .groupBy(SYSTEM_CONFIG.CONFIG_GROUP)
-                        .orderBy(SYSTEM_CONFIG.CONFIG_GROUP, true),
-                String.class);
+        return systemConfigRepository.listGroups();
     }
 
     @Override
     public PageResult<QuerySystemConfigVO> pageConfigs(QuerySystemConfigDTO querySystemConfigDTO) {
-        QueryWrapper queryWrapper = QueryWrapper.create()
-                .where(SYSTEM_CONFIG.CONFIG_GROUP.eq(querySystemConfigDTO.getConfigGroup())
-                        .when(StrUtil.isNotBlank(querySystemConfigDTO.getConfigGroup())))
-                .and(SYSTEM_CONFIG.CONFIG_KEY.like(querySystemConfigDTO.getConfigKey())
-                        .when(StrUtil.isNotBlank(querySystemConfigDTO.getConfigKey())))
-                .and(SYSTEM_CONFIG.DESCRIPTION.like(querySystemConfigDTO.getDescription())
-                        .when(StrUtil.isNotBlank(querySystemConfigDTO.getDescription())))
-                .orderBy(SYSTEM_CONFIG.ID, true);
-        AdvancedQueryBuilder.apply(queryWrapper, querySystemConfigDTO.getAdvancedQuery(), CONFIG_ADVANCED_FIELDS);
-        Page<SystemConfig> page = page(new Page<>(querySystemConfigDTO.getPageNo(), querySystemConfigDTO.getPageSize()), queryWrapper);
+        PageResult<SystemConfig> page = systemConfigRepository.page(querySystemConfigDTO);
         List<QuerySystemConfigVO> records = page.getRecords().stream().map(this::toQueryVO).toList();
-        return new PageResult<>(records, page.getTotalRow());
+        return new PageResult<>(records, page.getTotal());
     }
 
     @Override
@@ -144,25 +107,25 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
 
     @Override
     public Boolean createConfig(AddSystemConfigDTO addSystemConfigDTO) {
-        ThrowUtil.throwIf(exists(SYSTEM_CONFIG.CONFIG_KEY.eq(addSystemConfigDTO.getConfigKey())), "配置键已存在");
-        SystemConfig config = SystemConfigConvert.INSTANCE.toEntity(addSystemConfigDTO);
+        ThrowUtil.throwIf(systemConfigRepository.existsByKey(addSystemConfigDTO.getConfigKey()), "配置键已存在");
+        SystemConfig config = SystemConfigAssembler.INSTANCE.toEntity(addSystemConfigDTO);
         if (StrUtil.isBlank(config.getConfigGroup())) {
             config.setConfigGroup(DEFAULT_GROUP);
         }
-        return save(config);
+        return systemConfigRepository.save(config);
     }
 
     @Override
     public Boolean updateConfig(Long id, UpdateSystemConfigDTO updateSystemConfigDTO) {
         SystemConfig existing = getRequiredConfig(id);
-        SystemConfig config = SystemConfigConvert.INSTANCE.toEntity(updateSystemConfigDTO);
+        SystemConfig config = SystemConfigAssembler.INSTANCE.toEntity(updateSystemConfigDTO);
         config.setId(id);
         config.setConfigKey(existing.getConfigKey());
         if (StrUtil.isBlank(updateSystemConfigDTO.getConfigGroup())) {
             // 未提交分组时保留原分组，updateById 忽略 null 字段
             config.setConfigGroup(null);
         }
-        boolean updated = updateById(config);
+        boolean updated = systemConfigRepository.update(config);
         if (updated) {
             evictQuietly(existing.getConfigKey());
         }
@@ -172,7 +135,7 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
     @Override
     public Boolean deleteConfig(Long id) {
         SystemConfig config = getRequiredConfig(id);
-        boolean removed = removeById(id);
+        boolean removed = systemConfigRepository.removeById(id);
         if (removed) {
             evictQuietly(config.getConfigKey());
         }
@@ -182,9 +145,9 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
     @Override
     public Boolean deleteConfigs(List<Long> ids) {
         List<Long> distinctIds = CollectionUtils.normalizeBatchIds(ids);
-        List<SystemConfig> configs = listByIds(distinctIds);
+        List<SystemConfig> configs = systemConfigRepository.findByIds(distinctIds);
         ThrowUtil.throwIf(configs.size() != distinctIds.size(), "配置不存在！");
-        boolean removed = removeByIds(distinctIds);
+        boolean removed = systemConfigRepository.removeByIds(distinctIds);
         if (removed) {
             configs.forEach(config -> evictQuietly(config.getConfigKey()));
         }
@@ -193,16 +156,8 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
 
     @Override
     public void exportExcel(HttpServletResponse response, QuerySystemConfigDTO querySystemConfigDTO) {
-        QueryWrapper queryWrapper = QueryWrapper.create()
-                .where(SYSTEM_CONFIG.CONFIG_GROUP.eq(querySystemConfigDTO.getConfigGroup())
-                        .when(StrUtil.isNotBlank(querySystemConfigDTO.getConfigGroup())))
-                .and(SYSTEM_CONFIG.CONFIG_KEY.like(querySystemConfigDTO.getConfigKey())
-                        .when(StrUtil.isNotBlank(querySystemConfigDTO.getConfigKey())))
-                .and(SYSTEM_CONFIG.DESCRIPTION.like(querySystemConfigDTO.getDescription())
-                        .when(StrUtil.isNotBlank(querySystemConfigDTO.getDescription())))
-                .orderBy(SYSTEM_CONFIG.ID, true)
-                .limit(CommonConstant.MAX_EXPORT_ROWS);
-        List<QuerySystemConfigVO> exportList = list(queryWrapper).stream().map(this::toQueryVO).toList();
+        List<QuerySystemConfigVO> exportList = systemConfigRepository.listForExport(querySystemConfigDTO)
+                .stream().map(this::toQueryVO).toList();
         try {
             ExcelUtils.write(response, "系统配置.xlsx", "系统配置", QuerySystemConfigVO.class, exportList);
         } catch (Exception e) {
@@ -212,19 +167,19 @@ public class SystemConfigServiceImpl extends ServiceImpl<SystemConfigMapper, Sys
     }
 
     private SystemConfig getRequiredConfig(Long id) {
-        SystemConfig config = getById(id);
+        SystemConfig config = systemConfigRepository.findById(id);
         ThrowUtil.requireNonNull(config, "配置不存在！");
         return config;
     }
 
     private QuerySystemConfigVO toQueryVO(SystemConfig config) {
-        QuerySystemConfigVO vo = SystemConfigConvert.INSTANCE.toQueryVO(config);
+        QuerySystemConfigVO vo = SystemConfigAssembler.INSTANCE.toQueryVO(config);
         vo.setConfigId(config.getId());
         return vo;
     }
 
     private FindSystemConfigVO toFindVO(SystemConfig config) {
-        FindSystemConfigVO vo = SystemConfigConvert.INSTANCE.toFindVO(config);
+        FindSystemConfigVO vo = SystemConfigAssembler.INSTANCE.toFindVO(config);
         vo.setConfigId(config.getId());
         return vo;
     }

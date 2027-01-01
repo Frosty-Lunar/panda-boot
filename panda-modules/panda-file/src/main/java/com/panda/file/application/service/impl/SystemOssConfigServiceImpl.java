@@ -4,27 +4,21 @@ import cn.hutool.core.util.ObjUtil;
 import cn.hutool.core.util.StrUtil;
 import com.panda.common.entity.PageResult;
 import com.panda.common.exception.BusinessException;
-import com.panda.framework.query.AdvancedQueryBuilder;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldSpec;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldType;
 import com.panda.common.util.ThrowUtil;
-import com.panda.file.domain.convert.SystemOssConfigConvert;
+import com.panda.file.application.assembler.SystemOssConfigAssembler;
 import com.panda.file.domain.dto.oss.AddSystemOssConfigDTO;
 import com.panda.file.domain.dto.oss.QuerySystemOssConfigDTO;
 import com.panda.file.domain.dto.oss.UpdateSystemOssConfigDTO;
 import com.panda.file.domain.entity.SystemOssConfig;
+import com.panda.file.domain.repository.SystemOssConfigRepository;
 import com.panda.file.domain.vo.oss.FindSystemOssConfigVO;
 import com.panda.file.domain.vo.oss.LocalDirBrowseVO;
 import com.panda.file.domain.vo.oss.QuerySystemOssConfigVO;
-import com.panda.file.mapper.SystemOssConfigMapper;
 import com.panda.file.application.service.SystemOssConfigService;
 import com.panda.file.infrastructure.storage.local.LocalFilesystemPathPolicy;
 import com.panda.file.domain.storage.policy.ObjectStorageEndpointPolicy;
 import com.panda.file.domain.storage.policy.ObjectStorageKeyPolicy;
 import com.panda.file.application.storage.ObjectStorageSensitiveDataSanitizer;
-import com.mybatisflex.core.paginate.Page;
-import com.mybatisflex.core.query.QueryWrapper;
-import com.mybatisflex.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -34,51 +28,32 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-
-import static com.panda.file.domain.entity.table.SystemOssConfigTableDef.SYSTEM_OSS_CONFIG;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMapper, SystemOssConfig>
-        implements SystemOssConfigService {
-
-    /** 存储配置允许高级查询的字段白名单 */
-    private static final Map<String, FieldSpec> OSS_CONFIG_ADVANCED_FIELDS = Map.of(
-            "name", new FieldSpec(SYSTEM_OSS_CONFIG.NAME, FieldType.TEXT),
-            "storageType", new FieldSpec(SYSTEM_OSS_CONFIG.STORAGE_TYPE, FieldType.TEXT),
-            "endpoint", new FieldSpec(SYSTEM_OSS_CONFIG.ENDPOINT, FieldType.TEXT),
-            "bucketName", new FieldSpec(SYSTEM_OSS_CONFIG.BUCKET_NAME, FieldType.TEXT),
-            "status", new FieldSpec(SYSTEM_OSS_CONFIG.STATUS, FieldType.NUMBER),
-            "active", new FieldSpec(SYSTEM_OSS_CONFIG.ACTIVE, FieldType.NUMBER),
-            "healthStatus", new FieldSpec(SYSTEM_OSS_CONFIG.HEALTH_STATUS, FieldType.NUMBER),
-            "lastCheckTime", new FieldSpec(SYSTEM_OSS_CONFIG.LAST_CHECK_TIME, FieldType.DATETIME)
-    );
+public class SystemOssConfigServiceImpl implements SystemOssConfigService {
 
     private static final int LAST_ERROR_MAX_LENGTH = 1000;
     private static final int DEFAULT_PRIORITY = 0;
 
+    private final SystemOssConfigRepository systemOssConfigRepository;
+
+    @Override
+    public SystemOssConfig getById(Long id) {
+        return systemOssConfigRepository.findById(id);
+    }
 
     @Override
     public PageResult<QuerySystemOssConfigVO> pageOssConfigs(QuerySystemOssConfigDTO dto) {
         // 不按 active 排序:激活后行位置保持稳定,避免刚操作的行跳到顶部造成"没切换"的错觉
-        QueryWrapper query = QueryWrapper.create()
-                .where(SYSTEM_OSS_CONFIG.NAME.like(dto.getName()).when(StrUtil.isNotBlank(dto.getName())))
-                .and(SYSTEM_OSS_CONFIG.ENDPOINT.like(dto.getEndpoint()).when(StrUtil.isNotBlank(dto.getEndpoint())))
-                .and(SYSTEM_OSS_CONFIG.BUCKET_NAME.like(dto.getBucketName()).when(StrUtil.isNotBlank(dto.getBucketName())))
-                .and(SYSTEM_OSS_CONFIG.STATUS.eq(dto.getStatus()).when(ObjUtil.isNotEmpty(dto.getStatus())))
-                .and(SYSTEM_OSS_CONFIG.HEALTH_STATUS.eq(dto.getHealthStatus()).when(ObjUtil.isNotEmpty(dto.getHealthStatus())))
-                .orderBy(SYSTEM_OSS_CONFIG.PRIORITY, true)
-                .orderBy(SYSTEM_OSS_CONFIG.ID, true);
-        AdvancedQueryBuilder.apply(query, dto.getAdvancedQuery(), OSS_CONFIG_ADVANCED_FIELDS);
-        Page<SystemOssConfig> page = page(new Page<>(dto.getPageNo(), dto.getPageSize()), query);
-        List<QuerySystemOssConfigVO> records = SystemOssConfigConvert.INSTANCE.toQueryVOList(page.getRecords());
+        PageResult<SystemOssConfig> page = systemOssConfigRepository.page(dto);
+        List<QuerySystemOssConfigVO> records = SystemOssConfigAssembler.INSTANCE.toQueryVOList(page.getRecords());
         for (int index = 0; index < records.size(); index++) {
             enrichViewFlags(records.get(index), page.getRecords().get(index));
         }
-        return new PageResult<>(records, page.getTotalRow());
+        return new PageResult<>(records, page.getTotal());
     }
 
     @Override
@@ -90,7 +65,7 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
     @Transactional(rollbackFor = Exception.class)
     public Boolean createOssConfig(AddSystemOssConfigDTO dto) {
         validateNameUnique(null, dto.getName());
-        SystemOssConfig entity = SystemOssConfigConvert.INSTANCE.toEntity(dto);
+        SystemOssConfig entity = SystemOssConfigAssembler.INSTANCE.toEntity(dto);
         entity.setStorageType(requireStorageType(dto.getStorageType()));
         entity.setPriority(ObjUtil.defaultIfNull(dto.getPriority(), DEFAULT_PRIORITY));
         entity.setStatus(defaultStatus(dto.getStatus()));
@@ -99,7 +74,7 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
         entity.setFailureCount(0);
         normalizeAndValidate(entity, true, false);
         try {
-            return save(entity);
+            return systemOssConfigRepository.save(entity);
         } catch (DuplicateKeyException e) {
             throw new BusinessException("存储配置名称已存在！");
         }
@@ -108,11 +83,11 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Boolean updateOssConfig(Long id, UpdateSystemOssConfigDTO dto) {
-        SystemOssConfig existing = getMapper().selectByIdForUpdate(id);
+        SystemOssConfig existing = systemOssConfigRepository.findByIdForUpdate(id);
         ThrowUtil.requireNonNull(existing, "存储配置不存在！");
         validateNameUnique(id, dto.getName());
 
-        SystemOssConfig entity = SystemOssConfigConvert.INSTANCE.toEntity(dto);
+        SystemOssConfig entity = SystemOssConfigAssembler.INSTANCE.toEntity(dto);
         entity.setId(id);
         entity.setStorageType(requireStorageType(dto.getStorageType()));
         entity.setPriority(ObjUtil.defaultIfNull(dto.getPriority(), existing.getPriority()));
@@ -144,7 +119,7 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
                     "活动存储不能停用，请先切换活动存储！");
         }
         try {
-            return getMapper().updateConfiguration(entity) > 0;
+            return systemOssConfigRepository.updateConfiguration(entity) > 0;
         } catch (DuplicateKeyException e) {
             throw new BusinessException("存储配置名称已存在！");
         }
@@ -153,18 +128,18 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Boolean deleteOssConfig(Long id) {
-        SystemOssConfig existing = getMapper().selectByIdForUpdate(id);
+        SystemOssConfig existing = systemOssConfigRepository.findByIdForUpdate(id);
         ThrowUtil.requireNonNull(existing, "存储配置不存在！");
         ThrowUtil.throwIf(Boolean.TRUE.equals(existing.getActive()),
                 "活动存储不能删除，请先切换活动存储！");
-        return removeById(id);
+        return systemOssConfigRepository.removeById(id);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Boolean updateOssConfigStatus(Long id, Integer status) {
         validateStatus(status);
-        SystemOssConfig existing = getMapper().selectByIdForUpdate(id);
+        SystemOssConfig existing = systemOssConfigRepository.findByIdForUpdate(id);
         ThrowUtil.requireNonNull(existing, "存储配置不存在！");
         ThrowUtil.throwIf(Boolean.TRUE.equals(existing.getActive()) && !STATUS_ENABLED.equals(status),
                 "活动存储不能停用，请先切换活动存储！");
@@ -174,12 +149,12 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
         SystemOssConfig update = new SystemOssConfig();
         update.setId(id);
         update.setStatus(status);
-        return updateById(update);
+        return systemOssConfigRepository.update(update);
     }
 
     @Override
     public SystemOssConfig getActiveConfig() {
-        SystemOssConfig config = getMapper().selectActive();
+        SystemOssConfig config = systemOssConfigRepository.findActive();
         ThrowUtil.requireNonNull(config, "未配置活动存储！");
         ThrowUtil.throwIf(!STATUS_ENABLED.equals(config.getStatus()), "活动存储未启用！");
         normalizeAndValidate(config, false, true);
@@ -190,10 +165,10 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
     @Transactional(rollbackFor = Exception.class)
     public void initializeDefaultLocalStorage(String localRootPath) {
         String normalizedRoot = LocalFilesystemPathPolicy.requireConfiguredRootPath(localRootPath);
-        SystemOssConfig active = getMapper().selectActiveForUpdate();
-        SystemOssConfig systemLocal = getMapper().selectByIdForUpdate(DEFAULT_LOCAL_CONFIG_ID);
+        SystemOssConfig active = systemOssConfigRepository.findActiveForUpdate();
+        SystemOssConfig systemLocal = systemOssConfigRepository.findByIdForUpdate(DEFAULT_LOCAL_CONFIG_ID);
         if (systemLocal == null) {
-            ThrowUtil.throwIf(exists(SYSTEM_OSS_CONFIG.NAME.eq(DEFAULT_LOCAL_CONFIG_NAME)),
+            ThrowUtil.throwIf(systemOssConfigRepository.existsByName(DEFAULT_LOCAL_CONFIG_NAME, null),
                     "默认本地存储配置身份冲突！");
             systemLocal = SystemOssConfig.builder()
                     .id(DEFAULT_LOCAL_CONFIG_ID)
@@ -209,7 +184,7 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
                     .creator(0L)
                     .updater(0L)
                     .build();
-            save(systemLocal);
+            systemOssConfigRepository.save(systemLocal);
             return;
         }
         ThrowUtil.throwIf(!STORAGE_TYPE_LOCAL_FILESYSTEM.equals(systemLocal.getStorageType())
@@ -226,19 +201,15 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
                 .failureCount(0)
                 .remark(systemLocal.getRemark())
                 .build();
-        getMapper().updateConfiguration(update);
+        systemOssConfigRepository.updateConfiguration(update);
         if (active == null) {
-            getMapper().updateActive(DEFAULT_LOCAL_CONFIG_ID, true);
+            systemOssConfigRepository.updateActive(DEFAULT_LOCAL_CONFIG_ID, true);
         }
     }
 
     @Override
     public List<SystemOssConfig> listEnabledConfigs() {
-        return list(QueryWrapper.create()
-                .where(SYSTEM_OSS_CONFIG.STATUS.eq(STATUS_ENABLED))
-                .orderBy(SYSTEM_OSS_CONFIG.ACTIVE, false)
-                .orderBy(SYSTEM_OSS_CONFIG.PRIORITY, true)
-                .orderBy(SYSTEM_OSS_CONFIG.ID, true));
+        return systemOssConfigRepository.listEnabledConfigs();
     }
 
     @Override
@@ -283,10 +254,7 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
 
     @Override
     public List<SystemOssConfig> listAllConfigs() {
-        return list(QueryWrapper.create()
-                .orderBy(SYSTEM_OSS_CONFIG.ACTIVE, false)
-                .orderBy(SYSTEM_OSS_CONFIG.PRIORITY, true)
-                .orderBy(SYSTEM_OSS_CONFIG.ID, true));
+        return systemOssConfigRepository.listAllConfigs();
     }
 
     @Override
@@ -301,18 +269,18 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
     @Override
     public Boolean updateHealthSuccess(Long id, LocalDateTime checkTime) {
         LocalDateTime actualCheckTime = ObjUtil.defaultIfNull(checkTime, LocalDateTime.now());
-        return getMapper().markHealthSuccess(id, actualCheckTime, HEALTH_AVAILABLE) > 0;
+        return systemOssConfigRepository.markHealthSuccess(id, actualCheckTime, HEALTH_AVAILABLE) > 0;
     }
 
     @Override
     public Boolean updateHealthFailure(Long id, String errorMessage, LocalDateTime checkTime) {
         LocalDateTime actualCheckTime = ObjUtil.defaultIfNull(checkTime, LocalDateTime.now());
-        return getMapper().markHealthFailure(id, actualCheckTime, HEALTH_UNAVAILABLE,
+        return systemOssConfigRepository.markHealthFailure(id, actualCheckTime, HEALTH_UNAVAILABLE,
                 sanitizeErrorMessage(errorMessage)) > 0;
     }
 
     private SystemOssConfig getRequiredConfig(Long id) {
-        SystemOssConfig config = getById(id);
+        SystemOssConfig config = systemOssConfigRepository.findById(id);
         ThrowUtil.requireNonNull(config, "存储配置不存在！");
         return config;
     }
@@ -321,11 +289,7 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
         if (StrUtil.isBlank(name)) {
             return;
         }
-        QueryWrapper condition = QueryWrapper.create().where(SYSTEM_OSS_CONFIG.NAME.eq(name));
-        if (id != null) {
-            condition.and(SYSTEM_OSS_CONFIG.ID.ne(id));
-        }
-        ThrowUtil.throwIf(exists(condition), "存储配置名称已存在！");
+        ThrowUtil.throwIf(systemOssConfigRepository.existsByName(name, id), "存储配置名称已存在！");
     }
 
     private void normalizeAndValidate(SystemOssConfig config, boolean requireNewSecret, boolean runtimeOnly) {
@@ -404,7 +368,7 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
     }
 
     private QuerySystemOssConfigVO toQueryVO(SystemOssConfig entity) {
-        QuerySystemOssConfigVO vo = SystemOssConfigConvert.INSTANCE.toQueryVO(entity);
+        QuerySystemOssConfigVO vo = SystemOssConfigAssembler.INSTANCE.toQueryVO(entity);
         enrichViewFlags(vo, entity);
         return vo;
     }
@@ -415,7 +379,7 @@ public class SystemOssConfigServiceImpl extends ServiceImpl<SystemOssConfigMappe
     }
 
     private FindSystemOssConfigVO toFindVO(SystemOssConfig entity) {
-        FindSystemOssConfigVO vo = SystemOssConfigConvert.INSTANCE.toFindVO(entity);
+        FindSystemOssConfigVO vo = SystemOssConfigAssembler.INSTANCE.toFindVO(entity);
         vo.setSecretConfigured(StrUtil.isNotBlank(entity.getAccessKeySecret()));
         vo.setLocalRootConfigured(StrUtil.isNotBlank(entity.getLocalRootPath()));
         return vo;

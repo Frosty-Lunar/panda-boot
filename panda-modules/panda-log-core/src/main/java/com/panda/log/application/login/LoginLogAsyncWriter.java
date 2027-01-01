@@ -1,5 +1,6 @@
 package com.panda.log.application.login;
 
+import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.hutool.core.text.CharSequenceUtil;
 import cn.hutool.crypto.SecureUtil;
@@ -14,7 +15,6 @@ import com.panda.common.constant.LoginStatusEnum;
 import com.panda.common.constant.LoginTypeEnum;
 import com.panda.log.application.port.LogFallback;
 import com.panda.log.application.port.LoginSessionLogRepository;
-import com.panda.security.auth.StpSystem;
 import com.panda.security.auth.SystemSessionManager;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -36,17 +36,15 @@ public class LoginLogAsyncWriter implements LoginLogRecorder {
     private final PlatformTransactionManager transactionManager;
     private final TaskExecutor taskExecutor;
     private final LogFallback fallback;
-    private final SystemSessionManager sessionManager;
 
     public LoginLogAsyncWriter(LoginSessionLogRepository storage,
                                PlatformTransactionManager transactionManager,
                                @Qualifier(TASK_EXECUTOR_BEAN_NAME) TaskExecutor taskExecutor,
-                               LogFallback fallback, SystemSessionManager sessionManager) {
+                               LogFallback fallback) {
         this.storage = storage;
         this.transactionManager = transactionManager;
         this.taskExecutor = taskExecutor;
         this.fallback = fallback;
-        this.sessionManager = sessionManager;
     }
 
     public void writeLoginLog(LoginLogEvent event) {
@@ -58,9 +56,9 @@ public class LoginLogAsyncWriter implements LoginLogRecorder {
             try {
                 Long userId = parseLoginId(event.getLoginId());
                 String fingerprint = fingerprintToken(event.getTokenValue());
-                StpLogic logic = StpSystem.getStpLogic();
+                StpLogic logic = SaManager.getStpLogic(SystemSessionManager.REFRESH_LOGIN_TYPE);
                 if (userId == null || fingerprint == null
-                        || !isActiveForUser(userId, event.getTokenValue())) {
+                        || !isActiveForUser(logic, userId, event.getTokenValue())) {
                     log.debug("登录审计事件已不对应有效状态化会话，跳过写入: userId={}",
                             event.getLoginId());
                     return;
@@ -75,7 +73,7 @@ public class LoginLogAsyncWriter implements LoginLogRecorder {
                 // Deliberately keep session checks + insert + recheck in this ordered transaction.
                 // Publishing this insert to an unrelated queue would race logout/reconciliation.
                 storage.writeAll(List.of(snapshot));
-                if (!isActiveForUser(userId, event.getTokenValue())) {
+                if (!isActiveForUser(logic, userId, event.getTokenValue())) {
                     reconcileStaleOpenLoginLogs(userId,
                             fingerprintTokens(listActiveTokens(logic, userId)));
                 }
@@ -106,12 +104,6 @@ public class LoginLogAsyncWriter implements LoginLogRecorder {
                 throw exception;
             }
         });
-    }
-
-    public void writeLogoutLog(LoginLogEvent event) {
-        if (event == null) { return; }
-        writeLogoutLogByFingerprint(parseLoginId(event.getLoginId()), event.getUsername(),
-                fingerprintToken(event.getTokenValue()), event.getEventType(), event.getEventTime(), event.getMessage());
     }
 
     /** A terminal authority snapshot already contains an irreversible fingerprint, not a raw token. */
@@ -232,17 +224,13 @@ public class LoginLogAsyncWriter implements LoginLogRecorder {
         return CharSequenceUtil.isBlank(token) ? null : SecureUtil.sha256(token);
     }
 
-    private boolean isActiveForUser(Long userId, String token) {
-        try {
-            return java.util.Objects.equals(userId, sessionManager.requireActive(token).userId());
-        } catch (RuntimeException exception) {
-            return false;
-        }
+    private boolean isActiveForUser(StpLogic logic, Long userId, String token) {
+        return userId.toString().equals(logic.getLoginIdByToken(token));
     }
 
     private List<String> listActiveTokens(StpLogic logic, Long userId) {
-        List<String> tokens = logic.getTokenValueListByLoginId(userId);
-        return tokens == null ? List.of() : tokens.stream().filter(token -> isActiveForUser(userId, token)).distinct().toList();
+        return logic.getTokenValueListByLoginId(userId).stream()
+                .filter(token -> isActiveForUser(logic, userId, token)).toList();
     }
 
     private List<String> fingerprintTokens(List<String> tokens) {

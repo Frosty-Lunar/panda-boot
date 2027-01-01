@@ -1,6 +1,6 @@
 package com.panda.mapper.monitor;
 
-import com.panda.log.mapper.monitor.SystemApiLogMapper;
+import com.panda.log.store.mysql.mapper.SystemApiLogMapper;
 import com.panda.log.store.mysql.ApiLogStatsRow;
 import java.time.LocalDate;
 import java.time.LocalDateTime;

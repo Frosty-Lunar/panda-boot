@@ -55,6 +55,27 @@ public abstract class AbstractRepositoryImpl<E extends BaseEntity, DO extends Ba
     }
 
     @Override
+    public boolean saveBatch(Collection<E> entities) {
+        if (entities == null || entities.isEmpty()) {
+            return true;
+        }
+        List<DO> dataObjects = entities.stream().map(this::toDO).toList();
+        return mapper.insertBatchSelective(dataObjects) > 0;
+    }
+
+    @Override
+    public boolean updateBatch(Collection<E> entities) {
+        if (entities == null || entities.isEmpty()) {
+            return true;
+        }
+        boolean allUpdated = true;
+        for (E entity : entities) {
+            allUpdated &= mapper.update(toDO(entity), true) > 0;
+        }
+        return allUpdated;
+    }
+
+    @Override
     public E findById(Long id) {
         DO dataObject = mapper.selectOneById(id);
         return dataObject == null ? null : toEntity(dataObject);

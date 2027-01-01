@@ -4,29 +4,23 @@ import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.panda.common.entity.PageResult;
-import com.panda.framework.query.AdvancedQueryBuilder;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldSpec;
-import com.panda.framework.query.AdvancedQueryBuilder.FieldType;
 import com.panda.common.util.ThrowUtil;
-import com.panda.job.application.convert.SystemJobConvert;
-import com.panda.job.framework.CronSupport;
-import com.panda.job.framework.SystemJobHandler;
-import com.panda.job.framework.SystemJobHandlerRegistry;
+import com.panda.job.application.assembler.SystemJobAssembler;
 import com.panda.job.application.dto.AddSystemJobDTO;
 import com.panda.job.application.dto.QuerySystemJobDTO;
 import com.panda.job.application.dto.UpdateSystemJobDTO;
+import com.panda.job.application.scheduling.SystemJobScheduler;
+import com.panda.job.application.service.SystemJobService;
+import com.panda.job.application.vo.CronPreviewVO;
+import com.panda.job.application.vo.SystemJobVO;
 import com.panda.job.domain.entity.SystemJob;
 import com.panda.job.domain.entity.SystemJobLog;
-import com.panda.job.application.vo.CronPreviewVO;
+import com.panda.job.domain.repository.SystemJobLogRepository;
+import com.panda.job.domain.repository.SystemJobRepository;
+import com.panda.job.framework.CronSupport;
+import com.panda.job.framework.SystemJobHandler;
+import com.panda.job.framework.SystemJobHandlerRegistry;
 import com.panda.job.framework.SystemJobHandlerVO;
-import com.panda.job.application.vo.SystemJobVO;
-import com.panda.job.mapper.SystemJobMapper;
-import com.panda.job.application.scheduling.SystemJobScheduler;
-import com.panda.job.application.service.SystemJobLogService;
-import com.panda.job.application.service.SystemJobService;
-import com.mybatisflex.core.paginate.Page;
-import com.mybatisflex.core.query.QueryWrapper;
-import com.mybatisflex.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,48 +36,28 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import static com.panda.job.domain.entity.table.SystemJobTableDef.SYSTEM_JOB;
-
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob> implements SystemJobService {
-
-    /** 任务列表允许高级查询的字段白名单 */
-    private static final Map<String, FieldSpec> JOB_ADVANCED_FIELDS = Map.of(
-            "jobName", new FieldSpec(SYSTEM_JOB.JOB_NAME, FieldType.TEXT),
-            "jobGroup", new FieldSpec(SYSTEM_JOB.JOB_GROUP, FieldType.TEXT),
-            "handlerName", new FieldSpec(SYSTEM_JOB.HANDLER_NAME, FieldType.TEXT),
-            "status", new FieldSpec(SYSTEM_JOB.STATUS, FieldType.NUMBER),
-            "concurrent", new FieldSpec(SYSTEM_JOB.CONCURRENT, FieldType.NUMBER),
-            "createTime", new FieldSpec(SYSTEM_JOB.CREATE_TIME, FieldType.DATETIME),
-            "lastRunTime", new FieldSpec(SYSTEM_JOB.LAST_RUN_TIME, FieldType.DATETIME),
-            "nextRunTime", new FieldSpec(SYSTEM_JOB.NEXT_RUN_TIME, FieldType.DATETIME)
-    );
+public class SystemJobServiceImpl implements SystemJobService {
 
     private static final int ENABLED_JOB_SYNC_BATCH_SIZE = 100;
 
     private static final int CRON_PREVIEW_COUNT = 5;
 
+    private final SystemJobRepository systemJobRepository;
+    private final SystemJobLogRepository systemJobLogRepository;
     private final SystemJobScheduler scheduler;
     private final SystemJobHandlerRegistry handlerRegistry;
-    private final SystemJobLogService systemJobLogService;
 
     @Override
     public PageResult<SystemJobVO> pageJobs(QuerySystemJobDTO dto) {
-        QueryWrapper queryWrapper = QueryWrapper.create()
-                .where(SYSTEM_JOB.JOB_NAME.like(dto.getJobName()).when(StrUtil.isNotBlank(dto.getJobName())))
-                .and(SYSTEM_JOB.JOB_GROUP.eq(dto.getJobGroup()).when(StrUtil.isNotBlank(dto.getJobGroup())))
-                .and(SYSTEM_JOB.HANDLER_NAME.eq(dto.getHandlerName()).when(StrUtil.isNotBlank(dto.getHandlerName())))
-                .and(SYSTEM_JOB.STATUS.eq(dto.getStatus()).when(ObjectUtil.isNotNull(dto.getStatus())))
-                .orderBy(SYSTEM_JOB.CREATE_TIME, false);
-        AdvancedQueryBuilder.apply(queryWrapper, dto.getAdvancedQuery(), JOB_ADVANCED_FIELDS);
-        Page<SystemJob> page = page(new Page<>(dto.getPageNo(), dto.getPageSize()), queryWrapper);
-        List<SystemJobVO> records = SystemJobConvert.INSTANCE.toVOList(page.getRecords());
+        PageResult<SystemJob> page = systemJobRepository.page(dto);
+        List<SystemJobVO> records = SystemJobAssembler.INSTANCE.toVOList(page.getRecords());
         for (int index = 0; index < records.size(); index++) {
             enrichHandlerMetadata(records.get(index), page.getRecords().get(index));
         }
-        return new PageResult<>(records, page.getTotalRow());
+        return new PageResult<>(records, page.getTotal());
     }
 
     @Override
@@ -96,12 +70,12 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
     public Boolean createJob(AddSystemJobDTO dto) {
         String jobParams = StrUtil.trimToNull(dto.getJobParams());
         validateJob(dto.getHandlerName(), jobParams, dto.getCronExpression(), dto.getStatus(), dto.getConcurrent(), dto.getMisfirePolicy());
-        SystemJob entity = SystemJobConvert.INSTANCE.toEntity(dto);
+        SystemJob entity = SystemJobAssembler.INSTANCE.toEntity(dto);
         entity.setJobParams(jobParams);
         entity.setMisfirePolicy(defaultMisfirePolicy(dto.getMisfirePolicy()));
         entity.setConcurrent(defaultConcurrent(dto.getConcurrent()));
-        boolean saved = save(entity);
-        if (Boolean.TRUE.equals(saved) && ObjectUtil.equal(entity.getStatus(), STATUS_ENABLED)) {
+        boolean saved = systemJobRepository.save(entity);
+        if (saved && ObjectUtil.equal(entity.getStatus(), STATUS_ENABLED)) {
             afterCommit(() -> scheduleJob(entity));
         }
         return saved;
@@ -113,13 +87,13 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
         getRequiredJob(id);
         String jobParams = StrUtil.trimToNull(dto.getJobParams());
         validateJob(dto.getHandlerName(), jobParams, dto.getCronExpression(), dto.getStatus(), dto.getConcurrent(), dto.getMisfirePolicy());
-        SystemJob entity = SystemJobConvert.INSTANCE.toEntity(dto);
+        SystemJob entity = SystemJobAssembler.INSTANCE.toEntity(dto);
         entity.setId(id);
         entity.setJobParams(jobParams);
         entity.setMisfirePolicy(defaultMisfirePolicy(dto.getMisfirePolicy()));
         entity.setConcurrent(defaultConcurrent(dto.getConcurrent()));
-        boolean updated = updateById(entity);
-        if (Boolean.TRUE.equals(updated)) {
+        boolean updated = systemJobRepository.update(entity);
+        if (updated) {
             afterCommit(() -> {
                 if (ObjectUtil.equal(entity.getStatus(), STATUS_ENABLED)) {
                     scheduleJob(entity);
@@ -135,8 +109,8 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
     @Transactional(rollbackFor = Exception.class)
     public Boolean deleteJob(Long id) {
         getRequiredJob(id);
-        boolean removed = removeById(id);
-        if (Boolean.TRUE.equals(removed)) {
+        boolean removed = systemJobRepository.removeById(id);
+        if (removed) {
             afterCommit(() -> unscheduleJob(id));
         }
         return removed;
@@ -149,8 +123,8 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
         SystemJob entity = new SystemJob();
         entity.setId(id);
         entity.setStatus(STATUS_DISABLED);
-        boolean updated = updateById(entity);
-        if (Boolean.TRUE.equals(updated)) {
+        boolean updated = systemJobRepository.update(entity);
+        if (updated) {
             afterCommit(() -> unscheduleJob(id));
         }
         return updated;
@@ -163,8 +137,8 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
         SystemJob entity = new SystemJob();
         entity.setId(id);
         entity.setStatus(STATUS_ENABLED);
-        boolean updated = updateById(entity);
-        if (Boolean.TRUE.equals(updated)) {
+        boolean updated = systemJobRepository.update(entity);
+        if (updated) {
             job.setStatus(STATUS_ENABLED);
             afterCommit(() -> scheduleJob(job));
         }
@@ -193,7 +167,7 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
 
     @Override
     public void executeScheduledJob(Long id) {
-        SystemJob job = getById(id);
+        SystemJob job = systemJobRepository.findById(id);
         if (job == null || !ObjectUtil.equal(job.getStatus(), STATUS_ENABLED)) {
             return;
         }
@@ -228,7 +202,7 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
             logEntity.setErrorMessage("任务执行失败");
             throw e;
         } finally {
-            systemJobLogService.save(logEntity);
+            systemJobLogRepository.save(logEntity);
         }
     }
 
@@ -236,11 +210,8 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
     public void syncEnabledJobs() {
         long lastJobId = 0L;
         while (true) {
-            List<SystemJob> jobs = list(QueryWrapper.create()
-                    .where(SYSTEM_JOB.STATUS.eq(STATUS_ENABLED))
-                    .and(SYSTEM_JOB.ID.gt(lastJobId))
-                    .orderBy(SYSTEM_JOB.ID, true)
-                    .limit(ENABLED_JOB_SYNC_BATCH_SIZE));
+            List<SystemJob> jobs = systemJobRepository.listByStatusAfterId(
+                    STATUS_ENABLED, lastJobId, ENABLED_JOB_SYNC_BATCH_SIZE);
             if (jobs.isEmpty()) {
                 return;
             }
@@ -272,13 +243,13 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
     }
 
     private SystemJob getRequiredJob(Long id) {
-        SystemJob job = getById(id);
+        SystemJob job = systemJobRepository.findById(id);
         ThrowUtil.requireNonNull(job, "定时任务不存在！");
         return job;
     }
 
     private SystemJobVO toVO(SystemJob job) {
-        SystemJobVO vo = SystemJobConvert.INSTANCE.toVO(job);
+        SystemJobVO vo = SystemJobAssembler.INSTANCE.toVO(job);
         enrichHandlerMetadata(vo, job);
         return vo;
     }
@@ -355,13 +326,13 @@ public class SystemJobServiceImpl extends ServiceImpl<SystemJobMapper, SystemJob
         SystemJob entity = new SystemJob();
         entity.setId(id);
         entity.setNextRunTime(LocalDateTime.ofInstant(nextRunTime, ZoneId.systemDefault()));
-        updateById(entity);
+        systemJobRepository.update(entity);
     }
 
     private void updateLastRunTime(Long id, LocalDateTime lastRunTime) {
         SystemJob entity = new SystemJob();
         entity.setId(id);
         entity.setLastRunTime(lastRunTime);
-        updateById(entity);
+        systemJobRepository.update(entity);
     }
 }

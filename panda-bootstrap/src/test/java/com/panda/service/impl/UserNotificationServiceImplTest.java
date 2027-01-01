@@ -9,8 +9,8 @@ import com.panda.system.domain.entity.SystemUserNotification;
 import com.panda.common.exception.BusinessException;
 import com.panda.system.domain.vo.notification.MyNotificationStatsVO;
 import com.panda.system.domain.vo.notification.NotificationItemVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemNotificationMapper;
-import com.panda.system.infrastructure.persistence.mapper.SystemUserNotificationMapper;
+import com.panda.system.domain.repository.SystemNotificationRepository;
+import com.panda.system.domain.repository.SystemUserNotificationRepository;
 import com.panda.system.application.service.SystemNotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,16 +40,16 @@ class UserNotificationServiceImplTest {
     @Mock
     private SystemNotificationService systemNotificationService;
     @Mock
-    private SystemNotificationMapper systemNotificationMapper;
+    private SystemNotificationRepository systemNotificationRepository;
     @Mock
-    private SystemUserNotificationMapper systemUserNotificationMapper;
+    private SystemUserNotificationRepository systemUserNotificationRepository;
 
     private UserNotificationServiceImpl userNotificationService;
 
     @BeforeEach
     void setUp() {
         userNotificationService = new UserNotificationServiceImpl(
-                systemNotificationService, systemNotificationMapper, systemUserNotificationMapper);
+                systemNotificationService, systemNotificationRepository, systemUserNotificationRepository);
     }
 
     @Test
@@ -59,7 +59,7 @@ class UserNotificationServiceImplTest {
                 .title("未读公告")
                 .isRead(false)
                 .build();
-        when(systemNotificationMapper.selectVisibleItems(
+        when(systemNotificationRepository.selectVisibleItems(
                 USER_ID, Boolean.FALSE, null, null, null, 20))
                 .thenReturn(List.of(item));
 
@@ -68,7 +68,7 @@ class UserNotificationServiceImplTest {
 
         assertEquals(List.of("未读公告"), result.stream().map(NotificationItemVO::getTitle).toList());
         assertFalse(result.getFirst().getIsRead());
-        verify(systemNotificationMapper).selectVisibleItems(
+        verify(systemNotificationRepository).selectVisibleItems(
                 USER_ID, Boolean.FALSE, null, null, null, 20);
     }
 
@@ -80,10 +80,10 @@ class UserNotificationServiceImplTest {
                 .priority("NORMAL")
                 .isRead(false)
                 .build();
-        when(systemNotificationMapper.countVisibleItems(
+        when(systemNotificationRepository.countVisibleItems(
                 USER_ID, Boolean.FALSE, "NORMAL", null))
                 .thenReturn(25L);
-        when(systemNotificationMapper.selectVisibleItems(
+        when(systemNotificationRepository.selectVisibleItems(
                 USER_ID, Boolean.FALSE, "NORMAL", null, 10, 10))
                 .thenReturn(List.of(NotificationItemVO.builder().id(101L).isRead(false).build()));
 
@@ -92,13 +92,13 @@ class UserNotificationServiceImplTest {
 
         assertEquals(25L, result.getTotal());
         assertEquals(1, result.getRecords().size());
-        verify(systemNotificationMapper).selectVisibleItems(
+        verify(systemNotificationRepository).selectVisibleItems(
                 USER_ID, Boolean.FALSE, "NORMAL", null, 10, 10);
     }
 
     @Test
     void statsUseDatabaseUnreadCount() {
-        when(systemNotificationMapper.countVisibleItems(
+        when(systemNotificationRepository.countVisibleItems(
                 USER_ID, Boolean.FALSE, null, null)).thenReturn(3L);
 
         MyNotificationStatsVO stats = userNotificationService.getMyStats(USER_ID);
@@ -112,28 +112,28 @@ class UserNotificationServiceImplTest {
         List<Long> firstBatch = java.util.stream.LongStream.rangeClosed(1, MAX_BATCH_OPERATION_SIZE)
                 .boxed()
                 .toList();
-        when(systemNotificationMapper.selectVisibleIds(
+        when(systemNotificationRepository.selectVisibleIds(
                 USER_ID, Boolean.FALSE, MAX_BATCH_OPERATION_SIZE))
                 .thenReturn(firstBatch, List.of());
 
         userNotificationService.markAllAsRead(USER_ID);
 
-        verify(systemUserNotificationMapper).upsertReadStates(
+        verify(systemUserNotificationRepository).upsertReadStates(
                 org.mockito.ArgumentMatchers.<List<SystemUserNotification>>argThat(
                         states -> states.size() == MAX_BATCH_OPERATION_SIZE));
-        verify(systemNotificationMapper, times(2)).selectVisibleIds(
+        verify(systemNotificationRepository, times(2)).selectVisibleIds(
                 USER_ID, Boolean.FALSE, MAX_BATCH_OPERATION_SIZE);
     }
 
     @Test
     void markAsReadStoresOnlyTheBackendAccountAndNotificationIdentity() {
         SystemNotification notification = SystemNotification.builder().id(101L).build();
-        when(systemNotificationService.getById(101L)).thenReturn(notification);
+        when(systemNotificationRepository.findById(101L)).thenReturn(notification);
         when(systemNotificationService.isVisibleTo(notification, USER_ID)).thenReturn(true);
 
         userNotificationService.markAsRead(USER_ID, 101L);
 
-        verify(systemUserNotificationMapper).upsertReadStates(
+        verify(systemUserNotificationRepository).upsertReadStates(
                 org.mockito.ArgumentMatchers.<List<SystemUserNotification>>argThat(states -> {
                     assertEquals(1, states.size());
                     SystemUserNotification state = states.getFirst();
@@ -152,12 +152,12 @@ class UserNotificationServiceImplTest {
                 .id(101L)
                 .readRequired(2)
                 .build();
-        when(systemNotificationService.getById(101L)).thenReturn(notification);
+        when(systemNotificationRepository.findById(101L)).thenReturn(notification);
         when(systemNotificationService.isVisibleTo(notification, USER_ID)).thenReturn(true);
 
         userNotificationService.acknowledgeReceipt(USER_ID, 101L);
 
-        verify(systemUserNotificationMapper).upsertReceiptStates(
+        verify(systemUserNotificationRepository).upsertReceiptStates(
                 org.mockito.ArgumentMatchers.<List<SystemUserNotification>>argThat(states -> {
                     assertEquals(1, states.size());
                     SystemUserNotification state = states.getFirst();
@@ -176,11 +176,11 @@ class UserNotificationServiceImplTest {
                 .id(101L)
                 .readRequired(1)
                 .build();
-        when(systemNotificationService.getById(101L)).thenReturn(readOnly);
+        when(systemNotificationRepository.findById(101L)).thenReturn(readOnly);
         when(systemNotificationService.isVisibleTo(readOnly, USER_ID)).thenReturn(true);
 
         assertThrows(BusinessException.class, () -> userNotificationService.acknowledgeReceipt(USER_ID, 101L));
-        verifyNoInteractions(systemUserNotificationMapper);
+        verifyNoInteractions(systemUserNotificationRepository);
     }
 
     @Test
@@ -189,24 +189,24 @@ class UserNotificationServiceImplTest {
                 .id(101L)
                 .readRequired(2)
                 .build();
-        when(systemNotificationService.getById(101L)).thenReturn(invisible);
+        when(systemNotificationRepository.findById(101L)).thenReturn(invisible);
         when(systemNotificationService.isVisibleTo(invisible, USER_ID)).thenReturn(false);
 
         assertThrows(BusinessException.class, () -> userNotificationService.acknowledgeReceipt(USER_ID, 101L));
         assertThrows(BusinessException.class, () -> userNotificationService.acknowledgeReceipt(null, 101L));
-        verifyNoInteractions(systemUserNotificationMapper);
+        verifyNoInteractions(systemUserNotificationRepository);
     }
 
     @Test
     void invisibleNotificationCannotBeReadOrRemoved() {
         SystemNotification notification = SystemNotification.builder().id(101L).build();
-        when(systemNotificationService.getById(101L)).thenReturn(notification);
+        when(systemNotificationRepository.findById(101L)).thenReturn(notification);
         when(systemNotificationService.isVisibleTo(notification, USER_ID)).thenReturn(false);
 
         assertThrows(BusinessException.class, () -> userNotificationService.markAsRead(USER_ID, 101L));
         assertThrows(BusinessException.class, () -> userNotificationService.removeNotification(USER_ID, 101L));
 
-        verifyNoInteractions(systemUserNotificationMapper);
+        verifyNoInteractions(systemUserNotificationRepository);
     }
 
     @Test
@@ -215,20 +215,20 @@ class UserNotificationServiceImplTest {
         assertThrows(BusinessException.class, () -> userNotificationService.markAllAsRead(null));
         assertThrows(BusinessException.class, () -> userNotificationService.clearAll(null));
 
-        verifyNoInteractions(systemNotificationMapper, systemUserNotificationMapper);
+        verifyNoInteractions(systemNotificationRepository, systemUserNotificationRepository);
     }
 
     @Test
     void clearAllProcessesOnlyTheBoundedFinalBatch() {
-        when(systemNotificationMapper.selectVisibleIds(
+        when(systemNotificationRepository.selectVisibleIds(
                 USER_ID, null, MAX_BATCH_OPERATION_SIZE))
                 .thenReturn(List.of(1L, 2L));
 
         userNotificationService.clearAll(USER_ID);
 
-        verify(systemUserNotificationMapper).upsertRemovedStates(
+        verify(systemUserNotificationRepository).upsertRemovedStates(
                 org.mockito.ArgumentMatchers.<List<SystemUserNotification>>argThat(states -> states.size() == 2));
-        verify(systemNotificationMapper, times(1)).selectVisibleIds(
+        verify(systemNotificationRepository, times(1)).selectVisibleIds(
                 USER_ID, null, MAX_BATCH_OPERATION_SIZE);
     }
 

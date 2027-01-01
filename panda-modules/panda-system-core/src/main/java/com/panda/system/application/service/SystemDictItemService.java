@@ -15,8 +15,6 @@ public interface SystemDictItemService {
 
     List<QueryAllSystemDictVO> listDictItemsByTypeCodes(List<String> typeCodes);
 
-    Long getDictDataVersion();
-
     Boolean createDictItem(AddSystemDictItemDTO addSystemDictItemDTO);
 
     Boolean updateDictItem(Long id, UpdateSystemDictItemDTO updateSystemDictItemDTO);

@@ -1,7 +1,6 @@
 package com.panda.system.domain.entity;
 
 import com.panda.framework.entity.BaseEntity;
-import com.mybatisflex.annotation.Table;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -22,7 +21,6 @@ import java.io.Serializable;
 @SuperBuilder
 @AllArgsConstructor
 @NoArgsConstructor
-@Table(value = "system_config")
 public class SystemConfig extends BaseEntity implements Serializable {
     @Schema(description = "配置分组", example = "product")
     private String configGroup;

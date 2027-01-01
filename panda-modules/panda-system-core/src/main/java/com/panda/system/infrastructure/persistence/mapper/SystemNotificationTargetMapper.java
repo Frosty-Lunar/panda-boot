@@ -1,29 +1,29 @@
 package com.panda.system.infrastructure.persistence.mapper;
 
-import com.panda.system.domain.entity.SystemNotificationTarget;
+import com.panda.system.infrastructure.persistence.dataobject.SystemNotificationTargetDO;
 import com.mybatisflex.core.BaseMapper;
 import com.mybatisflex.core.query.QueryWrapper;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;
 
-import static com.panda.system.domain.entity.table.SystemNotificationTargetTableDef.SYSTEM_NOTIFICATION_TARGET;
+import static com.panda.system.infrastructure.persistence.dataobject.table.SystemNotificationTargetDOTableDef.SYSTEM_NOTIFICATION_TARGET_DO;
 
 @Mapper
-public interface SystemNotificationTargetMapper extends BaseMapper<SystemNotificationTarget> {
+public interface SystemNotificationTargetMapper extends BaseMapper<SystemNotificationTargetDO> {
 
     default int deleteByNotificationId(Long notificationId) {
         if (notificationId == null) {
             return 0;
         }
-        return deleteByQuery(QueryWrapper.create().where(SYSTEM_NOTIFICATION_TARGET.NOTIFICATION_ID.eq(notificationId)));
+        return deleteByQuery(QueryWrapper.create().where(SYSTEM_NOTIFICATION_TARGET_DO.NOTIFICATION_ID.eq(notificationId)));
     }
 
     default int deleteByNotificationIds(List<Long> notificationIds) {
         if (notificationIds == null || notificationIds.isEmpty()) {
             return 0;
         }
-        return deleteByQuery(QueryWrapper.create().where(SYSTEM_NOTIFICATION_TARGET.NOTIFICATION_ID.in(notificationIds)));
+        return deleteByQuery(QueryWrapper.create().where(SYSTEM_NOTIFICATION_TARGET_DO.NOTIFICATION_ID.in(notificationIds)));
     }
 
     /** Multi-table delete remains XML because it is not a basic single-table BaseMapper operation. */
@@ -34,16 +34,16 @@ public interface SystemNotificationTargetMapper extends BaseMapper<SystemNotific
             return List.of();
         }
         return selectListByQueryAs(QueryWrapper.create()
-                .select(SYSTEM_NOTIFICATION_TARGET.TARGET_ID)
-                .where(SYSTEM_NOTIFICATION_TARGET.NOTIFICATION_ID.eq(notificationId)), Long.class);
+                .select(SYSTEM_NOTIFICATION_TARGET_DO.TARGET_ID)
+                .where(SYSTEM_NOTIFICATION_TARGET_DO.NOTIFICATION_ID.eq(notificationId)), Long.class);
     }
 
-    default List<SystemNotificationTarget> selectByNotificationIds(List<Long> notificationIds) {
+    default List<SystemNotificationTargetDO> selectByNotificationIds(List<Long> notificationIds) {
         if (notificationIds == null || notificationIds.isEmpty()) {
             return List.of();
         }
         return selectListByQuery(QueryWrapper.create()
-                .where(SYSTEM_NOTIFICATION_TARGET.NOTIFICATION_ID.in(notificationIds))
-                .orderBy(SYSTEM_NOTIFICATION_TARGET.NOTIFICATION_ID.asc(), SYSTEM_NOTIFICATION_TARGET.TARGET_ID.asc()));
+                .where(SYSTEM_NOTIFICATION_TARGET_DO.NOTIFICATION_ID.in(notificationIds))
+                .orderBy(SYSTEM_NOTIFICATION_TARGET_DO.NOTIFICATION_ID.asc(), SYSTEM_NOTIFICATION_TARGET_DO.TARGET_ID.asc()));
     }
 }

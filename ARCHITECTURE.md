@@ -72,7 +72,7 @@ HTTP 接口或业务 Mapper——这些归 `panda-infrastructure`。
 
 仅依赖 `panda-common`。承载 Spring/Web、校验、统一返回与异常处理、序列化、缓存抽象、
 通用 WebSocket 基座（`AuthenticatedWebSocketHandler`）、`StpSystem` 单后台登录上下文、
-`SystemSessionManager` 与会话存储适配器 `JdbcSystemSessionStore`、`ClientIpResolver`、
+基于 Sa-Token 的会话管理 `SystemSessionManager`、`ClientIpResolver`、
 `TraceIdFilter` 等。
 不放具体领域实体/Mapper、业务实现或管理端监控接口。
 
@@ -127,8 +127,8 @@ MyBatis-Flex 在应用级以 `@MapperScan(basePackages = "com.panda", annotation
   的 `GlobalExceptionHandler` 发布，基础设施不引用日志模块）完成。API 快照在请求线程
   完成脱敏后发布，不将 Method、Throwable、请求/响应或可变实体入队。
 - `log-core` 登录审计（`application.login`）：`LoginLogAsyncWriter` 保留有界执行器、
-  REQUIRES_NEW、token SHA-256 指纹与登出/踢下线顺序；`LoginLogEventListener` 订阅
-  `SystemSessionEstablishedEvent`/`SystemSessionTerminatedEvent`，`system-core` 只提供
+  REQUIRES_NEW、会话指纹与登出/踢下线关联；`LoginLogEventListener` 监听 Sa-Token 的长会话事件，
+  刷新访问令牌不会新增登录记录。`system-core` 只提供
   `LogActorProvider`、`LogPermissionRecorder`、`LoginLogRecorder` 契约适配。
 - `log-core` 查询与维护（`application.monitor`）：旧 API/登录日志 CRUD、导出数据和权限，
   以及新增审计查询、清理契约实现；通过 `LoginLogEnrichment` 等契约适配登录在线状态/字典。
@@ -146,34 +146,22 @@ Flyway 迁移仍由 bootstrap 统一管理。
 
 #### 在线会话与审计隔离
 
-系统后台以 `SystemSessionManager` 管理的**数据库会话表** `system_user_session` 为权威状态；
-会话状态跨重启存活，不依赖 Redis，也不依赖进程内存；Sa-Token 登录态
-本身不足以证明请求仍有效。HTTP 守卫先调用 `StpSystem.checkLogin()`，再用当前 access token
-调用 `requireActive()`，校验会话状态、账号及认证版本。会话已撤销或校验依赖不可用时拒绝请求，
-不得降级为仅相信 Token 仍能解析。
+系统后台以 Sa-Token 的 Redis 会话为权威状态。访问令牌用于业务鉴权；刷新令牌属于独立的
+Sa-Token 登录域，只能换取访问令牌，不能访问业务接口。升级后旧会话不迁移，用户须重新登录；
+Flyway 新版本会删除旧会话表和认证版本列，已应用的迁移脚本保持不变。
 
 在线会话入口固定为 `/system/monitor/online-session`：`GET /page`、`GET /statistics`、
 `POST /revoke`（JSON `{sessionId}`）与 `POST /revoke-all`（JSON `{userId}`）。请求和响应
 不以登录端选择器、真实 access/refresh token 或 Token 指纹作为撤销凭据；单会话撤销使用
 稳定 `sessionId`，账号级撤销使用后台账号 ID，并保留现有在线管理权限校验。
 
-- SID 在刷新时不变；refresh 只保存 SHA-256 摘要。轮换采用先消费、再发布的 CAS，
-  未发布候选不能认证；上一代 access 最多重叠 30 秒且不超过原到期时间，撤销立即覆盖重叠。
-- access 默认 7200 秒，refresh 滑动期限 30 天，会话绝对期限 90 天；刷新不延长绝对期限。
-  账号安全变更在数据库事务内推进 `auth_version`，校验使用独立只读事务，避免旧事务快照
-  重新接受已经撤销的凭证。提交后广播或资源清理失败不能恢复认证资格。
-- 在线统计是**精确计数**：`COUNT(*)` 与 `COUNT(DISTINCT user_id)` 直接作用于权威会话行，
-  `approximate` 恒为 false，不再有采样估算。它仍不代表浏览器、TCP 或 WebSocket 连接数。
-  姓名过滤先限定最多 500 个账号；单次筛选匹配最多 5000 行，超限明确要求缩小范围。
-  分页最多每页 200 条、偏移 100000，不用返回行数伪造总数；IP 精确匹配。
-- 主数据即索引：`state/expires_at`、`user_id`、`client_ip` 三个索引列分别承担原先
-  `/online`、`/user:{id}`、`/ip:{hash}` 三套 ZSET 投影的职责。会话写入与查询路径同源，
-  不存在「投影与权威状态分叉」这一故障类，因此不再需要脏账号队列、修复游标与有界修复任务。
-- 并发互斥由行级 CAS 承担：`UPDATE ... WHERE revision = ? AND state = 'ACTIVE'`，影响行数为 0
-  等价于原 Lua 脚本返回 0。设备维度由 `UNIQUE(user_id, device_id)` 表达；顶替旧会话时
-  把旧行 `device_id` 置 NULL 让出唯一槽位（NULL 不参与唯一性比较），旧行保留供审计。
-- 会话行只增不删，过期行由运维按 `expires_at` 归档或清理；查询与统计始终过滤
-  `state = 'ACTIVE' AND expires_at > now`，因此历史行不影响在线口径。
+- 访问令牌最长 2 小时，不超过对应长会话的剩余时间。刷新令牌自登录起有效 30 天，
+  刷新时不轮换、不延长有效期；会话编号保持不变。
+- 主动注销、踢下线和同设备重新登录会使旧长短令牌失效；密码、账号状态和角色安全变更在提交后执行撤销。
+  WebSocket 撤销通知使用会话编号或账号 ID，不传递令牌。
+- 在线查询统计 Sa-Token Account-Session 中仍有效的访问终端，不代表浏览器或 WebSocket 连接数。
+  未按账号筛选时最多枚举 100000 个 Account-Session；姓名筛选最多匹配 500 个账号，
+  IP 精确匹配，分页最多每页 200 条、偏移 100000。
 
 登录审计记录缺失、异步写入延迟或清理均不改变会话有效性。终端元数据
 来自实时会话，而非历史日志。撤销由会话权威完成，审计交由独立事件监听器处理；
@@ -310,9 +298,8 @@ WebSocket 等应用级配置；`application*.yaml`、日志配置、Flyway 迁�
 自动使另一实例的 WebSocket 收到推送。横向部署前必须补齐跨实例投递机制
 （Redis 广播或等效方案）并验证多实例行为，否则跨实例实时推送会丢失。
 
-注意区分两件事：**认证权威已随会话落库而天然多实例可用**（任一实例读同一张
-`system_user_session` 即可校验），但**实时推送**仍是单实例。因此横向扩容的
-阻塞点已从「登录态」转移到「通知投递」与「本地缓存 L1 失效广播」两处。
+注意区分两件事：**认证状态由各实例共享的 Sa-Token Redis 会话提供**，但**实时推送**仍是单实例。
+横向扩容仍需要处理通知投递与本地缓存 L1 的失效广播。
 
 ## 新代码归位判定
 
@@ -338,8 +325,7 @@ WebSocket 等应用级配置；`application*.yaml`、日志配置、Flyway 迁�
 Java 根包统一为 `com.panda`，源码目录、测试、扫描配置、日志分类与 Sa-Token
 JSON 类型白名单同步迁移。本次明确迁移后台路由为 `/system/**`，不保留旧 HTTP 入口；
 数据库表名、既有部署配置前缀及历史 SQL 备份不因控制器/DTO 包名变化而重写。
-系统会话状态由会话存储适配器拥有（当前实现落 `system_user_session` 表），
-不以保留旧端的登录态作为兼容目标。
+系统会话由 Sa-Token 的 Redis 存储管理，不兼容旧数据库会话。
 
 Sa-Token 会话中存储的 `LoginUserVO` 使用 JSON 多态类型信息，已有 Sa-Token 会话
 可能包含旧的全限定类名。此次迁移不提供旧类型别名；部署前需要安排旧会话定向失效

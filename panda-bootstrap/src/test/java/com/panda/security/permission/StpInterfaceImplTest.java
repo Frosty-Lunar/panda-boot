@@ -8,7 +8,7 @@ import com.panda.system.domain.entity.SystemMenu;
 import com.panda.system.domain.vo.role.SystemRoleVO;
 import com.panda.security.auth.StpSystem;
 import com.panda.system.application.service.SystemCacheService;
-import com.panda.system.application.service.SystemMenuService;
+import com.panda.system.domain.repository.SystemMenuRepository;
 import com.panda.system.application.service.SystemPermissionService;
 import com.panda.system.application.service.SystemRoleService;
 import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
@@ -31,7 +31,7 @@ class StpInterfaceImplTest {
 
     private final SystemPermissionService permissions = mock(SystemPermissionService.class);
     private final SystemRoleService roles = mock(SystemRoleService.class);
-    private final SystemMenuService menus = mock(SystemMenuService.class);
+    private final SystemMenuRepository menus = mock(SystemMenuRepository.class);
     private final SystemCacheService cache = mock(SystemCacheService.class);
     private final StpInterfaceImpl adapter = new StpInterfaceImpl(permissions, roles, menus, cache);
 
@@ -50,7 +50,7 @@ class StpInterfaceImplTest {
         when(roles.getSystemRolesByUserId(42L)).thenReturn(List.of(
                 role(1L, "operator", true), role(2L, "disabled", false)));
         when(permissions.queryRoleMenusByRoleIds(Set.of(1L))).thenReturn(Set.of(10L, 11L));
-        when(menus.listByIds(Set.of(10L, 11L))).thenReturn(List.of(
+        when(menus.findByIds(Set.of(10L, 11L))).thenReturn(List.of(
                 menu("system:user:querySystemUser", MenuTypeEnum.BUTTON, true),
                 menu("system:user:querySystemUser", MenuTypeEnum.BUTTON, true),
                 menu("system:user:deleteSystemUser", MenuTypeEnum.BUTTON, false),

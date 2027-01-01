@@ -1,23 +1,18 @@
 package com.panda.service.impl;
 
-import com.panda.file.application.service.impl.SystemOssConfigServiceImpl;
 import com.panda.common.entity.PageResult;
 import com.panda.common.exception.BusinessException;
+import com.panda.file.application.service.impl.SystemOssConfigServiceImpl;
 import com.panda.file.domain.dto.oss.AddSystemOssConfigDTO;
 import com.panda.file.domain.dto.oss.QuerySystemOssConfigDTO;
 import com.panda.file.domain.dto.oss.UpdateSystemOssConfigDTO;
 import com.panda.file.domain.entity.SystemOssConfig;
+import com.panda.file.domain.repository.SystemOssConfigRepository;
 import com.panda.file.domain.vo.oss.FindSystemOssConfigVO;
 import com.panda.file.domain.vo.oss.QuerySystemOssConfigVO;
-import com.panda.file.mapper.SystemOssConfigMapper;
-import com.mybatisflex.core.paginate.Page;
-import com.mybatisflex.core.query.QueryWrapper;
-import com.mybatisflex.core.query.QueryCondition;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.test.util.ReflectionTestUtils;
 
-import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -26,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -121,31 +117,30 @@ class SystemOssConfigServiceImplTest {
 
         assertEquals("对象存储路径前缀非法", exception.getMessage());
     }
+
     @Test
-    void updateHealthSuccessUsesAtomicMapperUpdate() {
-        SystemOssConfigServiceImpl service = new SystemOssConfigServiceImpl();
-        SystemOssConfigMapper mapper = mock(SystemOssConfigMapper.class);
+    void updateHealthSuccessUsesAtomicRepositoryUpdate() {
+        SystemOssConfigRepository repository = mock(SystemOssConfigRepository.class);
+        SystemOssConfigServiceImpl service = new SystemOssConfigServiceImpl(repository);
         LocalDateTime checkTime = LocalDateTime.of(2026, 7, 5, 10, 30);
-        ReflectionTestUtils.setField(service, "mapper", mapper);
-        when(mapper.markHealthSuccess(12L, checkTime, SystemOssConfigServiceImpl.HEALTH_AVAILABLE)).thenReturn(1);
+        when(repository.markHealthSuccess(12L, checkTime, SystemOssConfigServiceImpl.HEALTH_AVAILABLE)).thenReturn(1);
 
         assertTrue(service.updateHealthSuccess(12L, checkTime));
-        verify(mapper).markHealthSuccess(12L, checkTime, SystemOssConfigServiceImpl.HEALTH_AVAILABLE);
+        verify(repository).markHealthSuccess(12L, checkTime, SystemOssConfigServiceImpl.HEALTH_AVAILABLE);
     }
 
     @Test
     void updateHealthFailureUsesAtomicIncrementAndSanitizesSecretLikeTokens() {
-        SystemOssConfigServiceImpl service = new SystemOssConfigServiceImpl();
-        SystemOssConfigMapper mapper = mock(SystemOssConfigMapper.class);
+        SystemOssConfigRepository repository = mock(SystemOssConfigRepository.class);
+        SystemOssConfigServiceImpl service = new SystemOssConfigServiceImpl(repository);
         LocalDateTime checkTime = LocalDateTime.of(2026, 7, 5, 11, 0);
-        ReflectionTestUtils.setField(service, "mapper", mapper);
         String source = "secret: top token=raw credential: leaked https://oss.example.com/object?signature=signed=leaked";
         String expected = "secret=*** token=*** credential=*** https://oss.example.com/object";
-        when(mapper.markHealthFailure(
+        when(repository.markHealthFailure(
                 eq(13L), eq(checkTime), eq(SystemOssConfigServiceImpl.HEALTH_UNAVAILABLE), eq(expected))).thenReturn(1);
 
         assertTrue(service.updateHealthFailure(13L, source, checkTime));
-        verify(mapper).markHealthFailure(13L, checkTime,
+        verify(repository).markHealthFailure(13L, checkTime,
                 SystemOssConfigServiceImpl.HEALTH_UNAVAILABLE, expected);
     }
 
@@ -214,54 +209,41 @@ class SystemOssConfigServiceImplTest {
     }
 
     private static final class CapturingSystemOssConfigService extends SystemOssConfigServiceImpl {
-        private final SystemOssConfigMapper ossConfigMapper = mock(SystemOssConfigMapper.class);
         private SystemOssConfig stored;
         private SystemOssConfig updated;
         private boolean saveDuplicate;
         private boolean updateDuplicate;
 
         private CapturingSystemOssConfigService() {
-            super();
-            // 实现的 update 流程走 getMapper().selectByIdForUpdate/updateConfiguration，
-            // 用反射把 mock mapper 注入 MyBatis-Flex 的 mapper 字段
-            ReflectionTestUtils.setField(this, "mapper", ossConfigMapper);
-            when(ossConfigMapper.selectByIdForUpdate(any(Long.class))).thenAnswer(invocation -> {
+            this(mock(SystemOssConfigRepository.class));
+        }
+
+        private CapturingSystemOssConfigService(SystemOssConfigRepository repository) {
+            super(repository);
+            when(repository.findByIdForUpdate(anyLong())).thenAnswer(invocation -> {
                 Long id = invocation.getArgument(0);
                 return stored != null && stored.getId().equals(id) ? stored : null;
             });
-            when(ossConfigMapper.updateConfiguration(any(SystemOssConfig.class))).thenAnswer(invocation -> {
+            when(repository.findById(anyLong())).thenAnswer(invocation -> {
+                Long id = invocation.getArgument(0);
+                return stored != null && stored.getId().equals(id) ? stored : null;
+            });
+            when(repository.page(any(QuerySystemOssConfigDTO.class))).thenAnswer(invocation -> new PageResult<>(
+                    stored == null ? List.of() : List.of(stored), 1L));
+            when(repository.updateConfiguration(any(SystemOssConfig.class))).thenAnswer(invocation -> {
                 if (updateDuplicate) {
                     throw new DuplicateKeyException("uk_system_oss_config_name");
                 }
                 this.updated = invocation.getArgument(0);
                 return 1;
             });
-        }
-
-        @Override
-        public SystemOssConfig getById(Serializable id) {
-            return stored != null && stored.getId().equals(id) ? stored : null;
-        }
-
-        @Override
-        public Page<SystemOssConfig> page(Page<SystemOssConfig> page, QueryWrapper queryWrapper) {
-            Page<SystemOssConfig> result = new Page<>(page.getPageNumber(), page.getPageSize());
-            result.setRecords(List.of(stored));
-            result.setTotalRow(1);
-            return result;
-        }
-
-        public boolean exists(QueryCondition queryCondition) {
-            return false;
-        }
-
-        @Override
-        public boolean save(SystemOssConfig entity) {
-            if (saveDuplicate) {
-                throw new DuplicateKeyException("uk_system_oss_config_name");
-            }
-            this.stored = entity;
-            return true;
+            when(repository.save(any(SystemOssConfig.class))).thenAnswer(invocation -> {
+                if (saveDuplicate) {
+                    throw new DuplicateKeyException("uk_system_oss_config_name");
+                }
+                this.stored = invocation.getArgument(0);
+                return true;
+            });
         }
     }
 }

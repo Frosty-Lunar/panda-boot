@@ -58,13 +58,6 @@ public class SystemDictItemController {
         return CommonResult.data(systemDictItemService.listDictItemsByTypeCodes(typeCodes));
     }
 
-    @GetMapping("/version")
-    @Operation(operationId = "5", summary = "获得字典数据版本号", description = "客户端用于校验本地字典缓存是否仍然新鲜")
-    @ApiLog(value = "获得字典数据版本号", recordResponseBody = false)
-    public CommonResult<Long> getDictDataVersion() {
-        return CommonResult.data(systemDictItemService.getDictDataVersion());
-    }
-
     @PostMapping("/page")
     @Operation(operationId = "3", summary = "获得字典项分页列表")
     @SaCheckPermission(type = StpSystem.LOGIN_TYPE, value = "system:dict_item:querySystemDictItem")

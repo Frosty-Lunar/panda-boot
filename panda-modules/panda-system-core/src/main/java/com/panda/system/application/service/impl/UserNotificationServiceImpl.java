@@ -10,8 +10,8 @@ import com.panda.system.domain.entity.SystemNotification;
 import com.panda.system.domain.entity.SystemUserNotification;
 import com.panda.system.domain.vo.notification.MyNotificationStatsVO;
 import com.panda.system.domain.vo.notification.NotificationItemVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemNotificationMapper;
-import com.panda.system.infrastructure.persistence.mapper.SystemUserNotificationMapper;
+import com.panda.system.domain.repository.SystemNotificationRepository;
+import com.panda.system.domain.repository.SystemUserNotificationRepository;
 import com.panda.system.application.service.SystemNotificationService;
 import com.panda.system.application.service.UserNotificationService;
 import com.panda.common.util.ThrowUtil;
@@ -39,14 +39,14 @@ public class UserNotificationServiceImpl implements UserNotificationService {
     private static final int READ_REQUIRED_RECEIPT = 2;
 
     private final SystemNotificationService systemNotificationService;
-    private final SystemNotificationMapper systemNotificationMapper;
-    private final SystemUserNotificationMapper systemUserNotificationMapper;
+    private final SystemNotificationRepository systemNotificationRepository;
+    private final SystemUserNotificationRepository systemUserNotificationRepository;
 
     @Override
     public List<NotificationItemVO> listMyNotifications(Long userId, boolean onlyUnread, int limit) {
         ThrowUtil.requireNonNull(userId, "userId 不能为空");
         int queryLimit = normalizeListLimit(limit);
-        List<NotificationItemVO> items = systemNotificationMapper.selectVisibleItems(
+        List<NotificationItemVO> items = systemNotificationRepository.selectVisibleItems(
                 userId, onlyUnread ? Boolean.FALSE : null, null, null, null, queryLimit
         );
         items.forEach(this::normalizeItem);
@@ -56,7 +56,7 @@ public class UserNotificationServiceImpl implements UserNotificationService {
     @Override
     public long countMyUnread(Long userId) {
         ThrowUtil.requireNonNull(userId, "userId 不能为空");
-        return systemNotificationMapper.countVisibleItems(userId, Boolean.FALSE, null, null);
+        return systemNotificationRepository.countVisibleItems(userId, Boolean.FALSE, null, null);
     }
 
     @Override
@@ -64,11 +64,11 @@ public class UserNotificationServiceImpl implements UserNotificationService {
     public void markAsRead(Long userId, Long notificationId) {
         ThrowUtil.requireNonNull(userId, "userId 不能为空");
         ThrowUtil.requireNonNull(notificationId, "notificationId 不能为空");
-        SystemNotification notification = systemNotificationService.getById(notificationId);
+        SystemNotification notification = systemNotificationRepository.findById(notificationId);
         ThrowUtil.requireNonNull(notification, "通知不存在");
         ThrowUtil.throwIf(!systemNotificationService.isVisibleTo(notification, userId), "无权操作该通知");
 
-        systemUserNotificationMapper.upsertReadStates(List.of(
+        systemUserNotificationRepository.upsertReadStates(List.of(
                 newState(notificationId, userId, LocalDateTime.now(), null)
         ));
     }
@@ -78,14 +78,14 @@ public class UserNotificationServiceImpl implements UserNotificationService {
     public void acknowledgeReceipt(Long userId, Long notificationId) {
         ThrowUtil.requireNonNull(userId, "userId 不能为空");
         ThrowUtil.requireNonNull(notificationId, "notificationId 不能为空");
-        SystemNotification notification = systemNotificationService.getById(notificationId);
+        SystemNotification notification = systemNotificationRepository.findById(notificationId);
         ThrowUtil.requireNonNull(notification, "通知不存在");
         ThrowUtil.throwIf(!systemNotificationService.isVisibleTo(notification, userId), "无权操作该通知");
         ThrowUtil.throwIf(!ObjUtil.equal(notification.getReadRequired(), READ_REQUIRED_RECEIPT),
                 "该通知无需回执确认");
 
         LocalDateTime now = LocalDateTime.now();
-        systemUserNotificationMapper.upsertReceiptStates(List.of(
+        systemUserNotificationRepository.upsertReceiptStates(List.of(
                 SystemUserNotification.builder()
                         .id(IdUtil.getSnowflakeNextId())
                         .notificationId(notificationId)
@@ -107,11 +107,11 @@ public class UserNotificationServiceImpl implements UserNotificationService {
     public void removeNotification(Long userId, Long notificationId) {
         ThrowUtil.requireNonNull(userId, "userId 不能为空");
         ThrowUtil.requireNonNull(notificationId, "notificationId 不能为空");
-        SystemNotification notification = systemNotificationService.getById(notificationId);
+        SystemNotification notification = systemNotificationRepository.findById(notificationId);
         ThrowUtil.requireNonNull(notification, "通知不存在");
         ThrowUtil.throwIf(!systemNotificationService.isVisibleTo(notification, userId), "无权操作该通知");
 
-        systemUserNotificationMapper.upsertRemovedStates(List.of(
+        systemUserNotificationRepository.upsertRemovedStates(List.of(
                 newState(notificationId, userId, null, LocalDateTime.now())
         ));
     }
@@ -127,7 +127,7 @@ public class UserNotificationServiceImpl implements UserNotificationService {
         ThrowUtil.requireNonNull(userId, "userId 不能为空");
         ThrowUtil.requireNonNull(dto, "分页参数不能为空");
 
-        long total = systemNotificationMapper.countVisibleItems(
+        long total = systemNotificationRepository.countVisibleItems(
                 userId, dto.getIsRead(), dto.getPriority(), dto.getChannel()
         );
         if (total == 0) {
@@ -141,7 +141,7 @@ public class UserNotificationServiceImpl implements UserNotificationService {
             return new PageResult<>(Collections.emptyList(), total);
         }
         int offset = Math.toIntExact(offsetValue);
-        List<NotificationItemVO> records = systemNotificationMapper.selectVisibleItems(
+        List<NotificationItemVO> records = systemNotificationRepository.selectVisibleItems(
                 userId, dto.getIsRead(), dto.getPriority(), dto.getChannel(), offset, pageSize
         );
         records.forEach(this::normalizeItem);
@@ -162,7 +162,7 @@ public class UserNotificationServiceImpl implements UserNotificationService {
     private void applyVisibleStatesInBatches(Long userId, Boolean isRead, boolean markRead) {
         ThrowUtil.requireNonNull(userId, "userId 不能为空");
         while (true) {
-            List<Long> notificationIds = systemNotificationMapper.selectVisibleIds(
+            List<Long> notificationIds = systemNotificationRepository.selectVisibleIds(
                     userId, isRead, CommonConstant.MAX_BATCH_OPERATION_SIZE
             );
             if (CollUtil.isEmpty(notificationIds)) {
@@ -176,9 +176,9 @@ public class UserNotificationServiceImpl implements UserNotificationService {
                             : newState(notificationId, userId, null, now))
                     .toList();
             if (markRead) {
-                systemUserNotificationMapper.upsertReadStates(states);
+                systemUserNotificationRepository.upsertReadStates(states);
             } else {
-                systemUserNotificationMapper.upsertRemovedStates(states);
+                systemUserNotificationRepository.upsertRemovedStates(states);
             }
             if (notificationIds.size() < CommonConstant.MAX_BATCH_OPERATION_SIZE) {
                 return;

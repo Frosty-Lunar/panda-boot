@@ -1,11 +1,11 @@
 package com.panda.system.application.service.auth;
 
+import com.panda.common.exception.BusinessException;
 import com.panda.system.domain.entity.SystemUserViewTemplate;
+import com.panda.system.domain.repository.SystemUserViewTemplateRepository;
 import com.panda.system.domain.vo.view.UserPageViewTemplate;
-import com.panda.system.infrastructure.persistence.mapper.SystemUserViewTemplateMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import com.panda.common.exception.BusinessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
@@ -28,13 +28,13 @@ public class UserPageViewTemplateService {
             COLUMN_TYPE = new TypeReference<>() {};
     private static final TypeReference<List<String>> ORDER_TYPE = new TypeReference<>() {};
 
-    private final SystemUserViewTemplateMapper mapper;
+    private final SystemUserViewTemplateRepository repository;
     private final ObjectMapper objectMapper;
     private final UserPageViewTemplatePolicy policy;
 
     public UserPageViewTemplate get(Long userId, String pageKey) {
         policy.validatePageKey(pageKey);
-        SystemUserViewTemplate row = mapper.findByUserAndPage(userId, pageKey);
+        SystemUserViewTemplate row = repository.findByUserAndPage(userId, pageKey);
         return row == null ? UserPageViewTemplate.empty() : read(row);
     }
 
@@ -51,7 +51,7 @@ public class UserPageViewTemplateService {
             throw new BusinessException(400, "未知的页面视图重置范围");
         }
         if ("all".equals(scope)) {
-            mapper.deleteByUserAndPage(userId, pageKey);
+            repository.deleteByUserAndPage(userId, pageKey);
             return UserPageViewTemplate.empty();
         }
 
@@ -65,7 +65,7 @@ public class UserPageViewTemplateService {
                         Map.of(), List.of());
         UserPageViewTemplate checked = policy.validate(reset);
         if (checked.queryFields().isEmpty() && checked.columns().isEmpty()) {
-            mapper.deleteByUserAndPage(userId, pageKey);
+            repository.deleteByUserAndPage(userId, pageKey);
         } else {
             persist(userId, pageKey, checked);
         }
@@ -73,7 +73,7 @@ public class UserPageViewTemplateService {
     }
 
     private void persist(Long userId, String pageKey, UserPageViewTemplate template) {
-        SystemUserViewTemplate existing = mapper.findByUserAndPage(userId, pageKey);
+        SystemUserViewTemplate existing = repository.findByUserAndPage(userId, pageKey);
         SystemUserViewTemplate values = new SystemUserViewTemplate()
                 .setUserId(userId)
                 .setPageKey(pageKey)
@@ -81,9 +81,9 @@ public class UserPageViewTemplateService {
                 .setSchemaVersion(1);
         if (existing == null) {
             try {
-                mapper.insert(values);
+                repository.save(values);
             } catch (DuplicateKeyException exception) {
-                existing = mapper.findByUserAndPage(userId, pageKey);
+                existing = repository.findByUserAndPage(userId, pageKey);
                 if (existing == null) {
                     throw exception;
                 }
@@ -97,7 +97,7 @@ public class UserPageViewTemplateService {
     private void updateExisting(SystemUserViewTemplate existing, SystemUserViewTemplate values) {
         existing.setViewConfig(values.getViewConfig());
         existing.setSchemaVersion(values.getSchemaVersion());
-        mapper.update(existing);
+        repository.update(existing);
     }
 
     private UserPageViewTemplate read(SystemUserViewTemplate row) {

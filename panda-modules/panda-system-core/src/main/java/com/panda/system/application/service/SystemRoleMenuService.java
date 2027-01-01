@@ -1,13 +1,10 @@
 package com.panda.system.application.service;
 
-import com.panda.system.domain.entity.SystemRoleMenu;
-import com.mybatisflex.core.service.IService;
-
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
-public interface SystemRoleMenuService extends IService<SystemRoleMenu> {
+public interface SystemRoleMenuService {
 
     Set<Long> getMenuIdsByRoleIds(Set<Long> roleIds);
 

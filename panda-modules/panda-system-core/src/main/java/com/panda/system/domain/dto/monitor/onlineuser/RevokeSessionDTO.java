@@ -1,5 +1,6 @@
 package com.panda.system.domain.dto.monitor.onlineuser;
 
+import com.panda.security.auth.SystemSessionManager;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -11,6 +12,6 @@ import lombok.Data;
 public class RevokeSessionDTO {
     @NotBlank
     @Size(max = 80)
-    @Pattern(regexp = "[1-9][0-9]*\\.[a-f0-9]{32}", message = "会话编号格式不正确")
+    @Pattern(regexp = SystemSessionManager.SESSION_ID_REGEX, message = "会话编号格式不正确")
     private String sessionId;
 }

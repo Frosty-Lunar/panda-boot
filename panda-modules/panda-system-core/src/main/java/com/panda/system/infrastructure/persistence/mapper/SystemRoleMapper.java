@@ -1,9 +1,9 @@
 package com.panda.system.infrastructure.persistence.mapper;
 
-import com.panda.system.domain.entity.SystemRole;
+import com.panda.system.infrastructure.persistence.dataobject.SystemRoleDO;
 import com.mybatisflex.core.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
-public interface SystemRoleMapper extends BaseMapper<SystemRole> {
+public interface SystemRoleMapper extends BaseMapper<SystemRoleDO> {
 }

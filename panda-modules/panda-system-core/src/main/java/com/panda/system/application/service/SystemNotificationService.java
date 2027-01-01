@@ -9,7 +9,6 @@ import com.panda.system.domain.vo.notification.FindSystemNotificationVO;
 import com.panda.system.domain.vo.notification.NotificationItemVO;
 import com.panda.system.domain.vo.notification.NotificationReceiptStatsVO;
 import com.panda.system.domain.vo.notification.QuerySystemNotificationVO;
-import com.mybatisflex.core.service.IService;
 
 import java.util.List;
 
@@ -20,7 +19,7 @@ import java.util.List;
  *
  * @author panda
  */
-public interface SystemNotificationService extends IService<SystemNotification> {
+public interface SystemNotificationService {
 
     // ==================== Admin CRUD ====================
 

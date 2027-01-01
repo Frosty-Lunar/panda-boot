@@ -7,7 +7,6 @@ import com.panda.common.util.CollectionUtils;
 import com.panda.common.util.ThrowUtil;
 import com.panda.system.application.assembler.SystemDictItemAssembler;
 import com.panda.system.application.service.DictCacheService;
-import com.panda.system.application.service.DictDataVersionService;
 import com.panda.system.application.service.SystemCacheInvalidationService;
 import com.panda.system.application.service.SystemDictItemService;
 import com.panda.system.domain.dto.dict.AddSystemDictItemDTO;
@@ -37,7 +36,6 @@ import java.util.stream.Collectors;
 public class SystemDictItemServiceImpl implements SystemDictItemService {
 
     private final DictCacheService dictCacheService;
-    private final DictDataVersionService dictDataVersionService;
     private final SystemCacheInvalidationService systemCacheInvalidationService;
     private final SystemDictItemRepository systemDictItemRepository;
     private final SystemDictTypeRepository systemDictTypeRepository;
@@ -50,11 +48,6 @@ public class SystemDictItemServiceImpl implements SystemDictItemService {
     @Override
     public List<QueryAllSystemDictVO> listDictItemsByTypeCodes(List<String> typeCodes) {
         return dictCacheService.getDictItemsByTypeCodes(typeCodes);
-    }
-
-    @Override
-    public Long getDictDataVersion() {
-        return dictDataVersionService.current();
     }
 
     @Override

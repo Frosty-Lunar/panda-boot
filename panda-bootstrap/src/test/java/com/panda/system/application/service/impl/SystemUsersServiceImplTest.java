@@ -1,32 +1,28 @@
 package com.panda.system.application.service.impl;
 
-import com.panda.system.application.service.impl.SystemUsersServiceImpl;
-import cn.dev33.satoken.stp.StpLogic;
 import cn.hutool.core.util.StrUtil;
 import com.panda.common.constant.CommonConstant;
-import com.panda.security.auth.StpSystem;
 import com.panda.common.exception.BusinessException;
+import com.panda.security.auth.AuthenticationRevocationCoordinator;
+import com.panda.system.application.service.SystemCacheInvalidationService;
+import com.panda.system.application.service.SystemCacheService;
+import com.panda.system.application.service.SystemPermissionService;
+import com.panda.system.application.service.SystemRoleService;
 import com.panda.system.domain.dto.user.AddSystemUserDTO;
 import com.panda.system.domain.dto.user.ResetUserPasswordDTO;
 import com.panda.system.domain.dto.user.UpdateSystemUserDTO;
 import com.panda.system.domain.dto.user.UpdateUserRolesDTO;
 import com.panda.system.domain.dto.user.UpdateUserStatusDTO;
 import com.panda.system.domain.entity.SystemUsers;
-import com.panda.system.infrastructure.persistence.mapper.SystemNotificationTargetMapper;
-import com.panda.system.infrastructure.persistence.mapper.SystemUserNotificationMapper;
-import com.panda.system.application.service.SystemCacheInvalidationService;
-import com.panda.system.application.service.SystemCacheService;
-import com.panda.system.application.service.SystemAccountSecurityService;
-import com.panda.system.application.service.SystemPermissionService;
-import com.panda.system.application.service.SystemRoleService;
-import com.panda.system.application.service.SystemUserRoleService;
-import com.mybatisflex.core.query.QueryCondition;
-import com.mybatisflex.core.query.QueryWrapper;
+import com.panda.system.domain.repository.SystemNotificationTargetRepository;
+import com.panda.system.domain.repository.SystemRoleRepository;
+import com.panda.system.domain.repository.SystemUserNotificationRepository;
+import com.panda.system.domain.repository.SystemUserRoleRepository;
+import com.panda.system.domain.repository.SystemUsersRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.mock.web.MockMultipartFile;
@@ -34,19 +30,18 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.lang.reflect.Method;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.Serializable;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -54,19 +49,20 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-
 
 @ExtendWith(MockitoExtension.class)
 class SystemUsersServiceImplTest {
 
     @Mock
-    private SystemUserRoleService systemUserRoleService;
+    private SystemUserRoleRepository systemUserRoleRepository;
     @Mock
     private SystemPermissionService systemPermissionService;
     @Mock
@@ -76,37 +72,30 @@ class SystemUsersServiceImplTest {
     @Mock
     private SystemCacheInvalidationService systemCacheInvalidationService;
     @Mock
-    private SystemNotificationTargetMapper systemNotificationTargetMapper;
+    private SystemNotificationTargetRepository systemNotificationTargetRepository;
     @Mock
-    private SystemUserNotificationMapper systemUserNotificationMapper;
-
+    private SystemUserNotificationRepository systemUserNotificationRepository;
     @Mock
-    private SystemAccountSecurityService accountSecurityService;
-
+    private SystemUsersRepository systemUsersRepository;
     @Mock
+    private SystemRoleRepository systemRoleRepository;
+    @Mock
+    private AuthenticationRevocationCoordinator revocationCoordinator;
 
-    private CapturingSystemUsersService service;
+    private Fixture fixture;
 
     @BeforeEach
     void setUp() {
-        service = new CapturingSystemUsersService(
-                systemUserRoleService,
-                systemPermissionService,
-                systemRoleService,
-                systemCacheService,
-                systemCacheInvalidationService,
-                systemNotificationTargetMapper,
-                systemUserNotificationMapper,
-                accountSecurityService,
-                new SystemUserAdvancedQueryBuilder()
-        );
+        fixture = new Fixture(systemUserRoleRepository, systemPermissionService, systemRoleService,
+                systemCacheService, systemCacheInvalidationService, systemNotificationTargetRepository,
+                systemUserNotificationRepository, systemUsersRepository, systemRoleRepository, revocationCoordinator);
     }
 
     @Test
     void createUserMapsConcurrentIdentityConflictToBusinessException() {
-        service.saveFailure = new DuplicateKeyException("duplicate user identity");
+        fixture.saveFailure = new DuplicateKeyException("duplicate user identity");
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.createUser(
+        BusinessException exception = assertThrows(BusinessException.class, () -> fixture.service.createUser(
                 AddSystemUserDTO.builder().username("user01").realName("普通用户")
                         .password("password-1").build()));
 
@@ -116,10 +105,10 @@ class SystemUsersServiceImplTest {
 
     @Test
     void updateUserMapsConcurrentIdentityConflictToBusinessExceptionWithoutEvictingCache() {
-        service.putUser(7L, "normalUser");
-        service.updateFailure = new DuplicateKeyException("duplicate user identity");
+        fixture.putUser(7L, "normalUser");
+        fixture.updateFailure = new DuplicateKeyException("duplicate user identity");
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.updateUser(
+        BusinessException exception = assertThrows(BusinessException.class, () -> fixture.service.updateUser(
                 UpdateSystemUserDTO.builder().id(7L).username("normalUser").build()));
 
         assertEquals("用户账号、手机号或邮箱已存在！", exception.getMessage());
@@ -128,9 +117,9 @@ class SystemUsersServiceImplTest {
 
     @Test
     void selfProfileUpdateAllowsBuiltInSuperAdminAndEvictsCache() {
-        service.putUser(1L, CommonConstant.SUPER_ADMIN_USERNAME);
+        fixture.putUser(1L, CommonConstant.SUPER_ADMIN_USERNAME);
 
-        assertTrue(service.updateSelfProfile(UpdateSystemUserDTO.builder()
+        assertTrue(fixture.service.updateSelfProfile(UpdateSystemUserDTO.builder()
                 .id(1L)
                 .realName("超级管理员")
                 .email("admin@example.com")
@@ -140,125 +129,105 @@ class SystemUsersServiceImplTest {
                 .build()));
 
         verify(systemCacheInvalidationService).invalidateUser(1L);
-        assertEquals("上海市浦东新区", service.updatedUser.getContactAddress());
-        assertEquals("平台管理员", service.updatedUser.getIntroduction());
-        assertNull(service.updatedUser.getRemark());
+        assertEquals("上海市浦东新区", fixture.updatedUser.getContactAddress());
+        assertEquals("平台管理员", fixture.updatedUser.getIntroduction());
+        assertNull(fixture.updatedUser.getRemark());
     }
 
     @Test
     void selfProfileUpdateClearsSubmittedBlankDetailsWithoutTouchingOmittedFieldsOrRemark() {
-        service.putUser(7L, "normalUser");
+        fixture.putUser(7L, "normalUser");
 
-        assertTrue(service.updateSelfProfile(UpdateSystemUserDTO.builder()
+        assertTrue(fixture.service.updateSelfProfile(UpdateSystemUserDTO.builder()
                 .id(7L)
                 .contactAddress("   ")
                 .introduction("	")
                 .remark("管理员备注不得被覆盖")
                 .build()));
 
-        assertNull(service.updatedUser.getContactAddress());
-        assertNull(service.updatedUser.getIntroduction());
-        assertNull(service.updatedUser.getRemark());
-        assertTrue(service.contactAddressSubmitted);
-        assertTrue(service.introductionSubmitted);
-        assertNull(service.updatedUser.getAvatar());
+        assertNull(fixture.updatedUser.getContactAddress());
+        assertNull(fixture.updatedUser.getIntroduction());
+        assertNull(fixture.updatedUser.getRemark());
+        assertTrue(fixture.contactAddressSubmitted);
+        assertTrue(fixture.introductionSubmitted);
+        assertNull(fixture.updatedUser.getAvatar());
         verify(systemCacheInvalidationService).invalidateUser(7L);
     }
 
     @Test
     void deleteUserRejectsBuiltInSuperAdmin() {
-        service.putUser(1L, CommonConstant.SUPER_ADMIN_USERNAME);
+        fixture.putUser(1L, CommonConstant.SUPER_ADMIN_USERNAME);
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.deleteUser(1L));
+        BusinessException exception = assertThrows(BusinessException.class, () -> fixture.service.deleteUser(1L));
 
         assertEquals("超级管理员账号不能删除！", exception.getMessage());
     }
 
     @Test
     void privilegedUserMutationsRejectBuiltInSuperAdmin() {
-        service.putUser(1L, CommonConstant.SUPER_ADMIN_USERNAME);
+        fixture.putUser(1L, CommonConstant.SUPER_ADMIN_USERNAME);
 
-        BusinessException profileException = assertThrows(BusinessException.class, () -> service.updateUser(
+        BusinessException profileException = assertThrows(BusinessException.class, () -> fixture.service.updateUser(
                 UpdateSystemUserDTO.builder().id(1L).username(CommonConstant.SUPER_ADMIN_USERNAME).build()));
-        BusinessException passwordException = assertThrows(BusinessException.class, () -> service.resetUserPassword(
+        BusinessException passwordException = assertThrows(BusinessException.class, () -> fixture.service.resetUserPassword(
                 1L, ResetUserPasswordDTO.builder().password("new-password").build()));
-        BusinessException statusException = assertThrows(BusinessException.class, () -> service.updateUserStatus(
+        BusinessException statusException = assertThrows(BusinessException.class, () -> fixture.service.updateUserStatus(
                 1L, UpdateUserStatusDTO.builder().status(1).build()));
-        BusinessException rolesException = assertThrows(BusinessException.class, () -> service.updateUserRoles(
+        BusinessException rolesException = assertThrows(BusinessException.class, () -> fixture.service.updateUserRoles(
                 1L, UpdateUserRolesDTO.builder().build()));
 
         assertEquals("超级管理员账号不能修改！", profileException.getMessage());
         assertEquals("超级管理员账号不能修改！", passwordException.getMessage());
         assertEquals("超级管理员账号不能修改！", statusException.getMessage());
         assertEquals("超级管理员账号不能修改！", rolesException.getMessage());
-        verify(systemPermissionService, never()).assignUserRole(org.mockito.ArgumentMatchers.any());
+        verify(systemPermissionService, never()).assignUserRole(any());
     }
 
     @Test
-    void resetUserPasswordAdvancesVersionAndKicksOutSystemSessionAfterSuccess() {
+    void resetUserPasswordKicksOutSystemSessionsAfterSuccess() {
         Long userId = 7L;
-        service.putUser(userId, "normalUser");
-        StpLogic systemStpLogic = mock(StpLogic.class);
+        fixture.putUser(userId, "normalUser");
 
-        try (MockedStatic<StpSystem> stpSystem = mockStatic(StpSystem.class)) {
-            stpSystem.when(StpSystem::getStpLogic).thenReturn(systemStpLogic);
+        assertTrue(fixture.service.resetUserPassword(userId,
+                ResetUserPasswordDTO.builder().password("new-password").build()));
 
-            assertTrue(service.resetUserPassword(userId,
-                    ResetUserPasswordDTO.builder().password("new-password").build()));
-        }
-
-        verify(systemStpLogic).kickout(userId);
-        verify(accountSecurityService).advanceVersion(userId);
-        assertNull(service.updatedUser.getAuthVersion());
+        verify(revocationCoordinator).revokeAccount(userId);
     }
 
     @Test
     void failedPasswordResetDoesNotKickOutExistingSessions() {
         Long userId = 7L;
-        service.putUser(userId, "normalUser");
-        service.updateResult = false;
-        StpLogic systemStpLogic = mock(StpLogic.class);
+        fixture.putUser(userId, "normalUser");
+        fixture.updateResult = false;
 
-        try (MockedStatic<StpSystem> stpSystem = mockStatic(StpSystem.class)) {
-            stpSystem.when(StpSystem::getStpLogic).thenReturn(systemStpLogic);
+        assertFalse(fixture.service.resetUserPassword(userId,
+                ResetUserPasswordDTO.builder().password("new-password").build()));
 
-            assertTrue(!service.resetUserPassword(userId,
-                    ResetUserPasswordDTO.builder().password("new-password").build()));
-        }
-
-        verify(systemStpLogic, never()).kickout(userId);
-        verifyNoInteractions(accountSecurityService);
+        verifyNoInteractions(revocationCoordinator);
     }
 
     @Test
-    void profileUpdateDoesNotResetOrAdvanceTheDatabaseAuthenticationVersion() {
-        service.putUser(7L, "normalUser");
+    void profileUpdateDoesNotKickOutSessions() {
+        fixture.putUser(7L, "normalUser");
 
-        assertTrue(service.updateUser(UpdateSystemUserDTO.builder()
+        assertTrue(fixture.service.updateUser(UpdateSystemUserDTO.builder()
                 .id(7L).username("normalUser").realName("新名称").build()));
 
-        assertNull(service.updatedUser.getAuthVersion());
         verify(systemCacheInvalidationService).invalidateUser(7L);
-        verifyNoInteractions(accountSecurityService);
     }
 
     @Test
-    void disablingUserAdvancesVersionInTransactionAndDefersSystemKickoutUntilCommit() {
-        service.putUser(7L, "normalUser");
-        StpLogic systemStpLogic = mock(StpLogic.class);
+    void disablingUserDefersSystemKickoutUntilCommit() {
+        fixture.putUser(7L, "normalUser");
         TransactionSynchronizationManager.setActualTransactionActive(true);
         TransactionSynchronizationManager.initSynchronization();
-        try (MockedStatic<StpSystem> stpSystem = mockStatic(StpSystem.class)) {
-            stpSystem.when(StpSystem::getStpLogic).thenReturn(systemStpLogic);
+        try {
+            assertTrue(fixture.service.updateUserStatus(7L, UpdateUserStatusDTO.builder().status(1).build()));
 
-            assertTrue(service.updateUserStatus(7L, UpdateUserStatusDTO.builder().status(1).build()));
-
-            verify(accountSecurityService).advanceVersion(7L);
-            assertNull(service.updatedUser.getAuthVersion());
-            verify(systemStpLogic, never()).kickout(7L);
+            verifyNoInteractions(revocationCoordinator);
             TransactionSynchronizationManager.getSynchronizations()
                     .forEach(TransactionSynchronization::afterCommit);
-            verify(systemStpLogic).kickout(7L);
+            verify(revocationCoordinator).revokeAccount(7L);
         } finally {
             TransactionSynchronizationManager.clear();
         }
@@ -266,40 +235,28 @@ class SystemUsersServiceImplTest {
     }
 
     @Test
-    void reEnablingUserAdvancesVersionWithoutKickingOutSystemSessions() {
-        service.putUser(7L, "normalUser");
-        StpLogic systemStpLogic = mock(StpLogic.class);
-        try (MockedStatic<StpSystem> stpSystem = mockStatic(StpSystem.class)) {
-            stpSystem.when(StpSystem::getStpLogic).thenReturn(systemStpLogic);
+    void reEnablingUserDoesNotKickOutSystemSessions() {
+        fixture.putUser(7L, "normalUser");
+        assertTrue(fixture.service.updateUserStatus(7L, UpdateUserStatusDTO.builder().status(0).build()));
 
-            assertTrue(service.updateUserStatus(7L, UpdateUserStatusDTO.builder().status(0).build()));
-        }
-
-        verify(accountSecurityService).advanceVersion(7L);
         verify(systemCacheInvalidationService).invalidateUser(7L);
-        verifyNoInteractions(systemStpLogic);
-        assertNull(service.updatedUser.getAuthVersion());
+        verifyNoInteractions(revocationCoordinator);
     }
 
     @Test
-    void failedStatusUpdateDoesNotAdvanceVersionInvalidateCacheOrKickoutSessions() {
-        service.putUser(7L, "normalUser");
-        service.updateResult = false;
-        StpLogic systemStpLogic = mock(StpLogic.class);
-        try (MockedStatic<StpSystem> stpSystem = mockStatic(StpSystem.class)) {
-            stpSystem.when(StpSystem::getStpLogic).thenReturn(systemStpLogic);
+    void failedStatusUpdateDoesNotInvalidateCacheOrKickOutSessions() {
+        fixture.putUser(7L, "normalUser");
+        fixture.updateResult = false;
+        assertFalse(fixture.service.updateUserStatus(7L, UpdateUserStatusDTO.builder().status(1).build()));
 
-            assertFalse(service.updateUserStatus(7L, UpdateUserStatusDTO.builder().status(1).build()));
-        }
-
-        verifyNoInteractions(accountSecurityService, systemCacheInvalidationService, systemStpLogic);
+        verifyNoInteractions(systemCacheInvalidationService, revocationCoordinator);
     }
 
     @Test
     void updateUserStatusRejectsUnsupportedValuesAtTheServiceBoundary() {
-        service.putUser(7L, "normalUser");
+        fixture.putUser(7L, "normalUser");
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.updateUserStatus(
+        BusinessException exception = assertThrows(BusinessException.class, () -> fixture.service.updateUserStatus(
                 7L, UpdateUserStatusDTO.builder().status(2).build()));
 
         assertEquals("用户状态非法！", exception.getMessage());
@@ -307,71 +264,72 @@ class SystemUsersServiceImplTest {
 
     @Test
     void deleteUsersRejectsBatchContainingBuiltInSuperAdmin() {
-        service.putUser(1L, "normalUser");
-        service.putUser(2L, CommonConstant.SUPER_ADMIN_USERNAME);
+        fixture.putUser(1L, "normalUser");
+        fixture.putUser(2L, CommonConstant.SUPER_ADMIN_USERNAME);
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.deleteUsers(List.of(1L, 2L)));
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> fixture.service.deleteUsers(List.of(1L, 2L)));
 
         assertEquals("超级管理员账号不能删除！", exception.getMessage());
-        assertEquals(List.of(1L, 2L), service.listedUserIds);
+        assertEquals(List.of(1L, 2L), fixture.listedUserIds);
     }
 
     @Test
     void deleteUsersRejectsMissingUsersBeforeRemovingAnyUser() {
-        service.putUser(1L, "normalUser");
+        fixture.putUser(1L, "normalUser");
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.deleteUsers(List.of(1L, 2L)));
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> fixture.service.deleteUsers(List.of(1L, 2L)));
 
         assertEquals("部分用户不存在或已被删除", exception.getMessage());
-        assertEquals(List.of(1L, 2L), service.listedUserIds);
-        assertTrue(!service.removeByIdsCalled);
+        assertEquals(List.of(1L, 2L), fixture.listedUserIds);
+        assertFalse(fixture.removeByIdsCalled);
     }
-
 
     @Test
     void deleteUserRemovesOnlyUserNotificationReferencesAfterTheUserIsRemoved() {
-        service.putUser(7L, "normalUser");
+        fixture.putUser(7L, "normalUser");
 
-        assertTrue(service.deleteUser(7L));
+        assertTrue(fixture.service.deleteUser(7L));
 
-        verify(systemNotificationTargetMapper).deleteByTargetTypeAndTargetIds("USER", List.of(7L));
-        verify(systemUserNotificationMapper).deleteByUserIds(List.of(7L));
+        verify(systemNotificationTargetRepository).deleteByTargetTypeAndTargetIds("USER", List.of(7L));
+        verify(systemUserNotificationRepository).deleteByUserIds(List.of(7L));
     }
 
     @Test
     void failedDeleteDoesNotRemoveNotificationReferences() {
-        service.putUser(7L, "normalUser");
-        service.removeResult = false;
+        fixture.putUser(7L, "normalUser");
+        fixture.removeResult = false;
 
-        assertTrue(!service.deleteUser(7L));
+        assertFalse(fixture.service.deleteUser(7L));
 
-        verify(systemUserRoleService, never()).remove(org.mockito.ArgumentMatchers.<com.mybatisflex.core.query.QueryCondition>any());
-        verify(systemNotificationTargetMapper, never()).deleteByTargetTypeAndTargetIds(org.mockito.ArgumentMatchers.anyString(), anyList());
-        verify(systemUserNotificationMapper, never()).deleteByUserIds(anyList());
+        verify(systemUserRoleRepository, never()).deleteByUserId(any());
+        verify(systemNotificationTargetRepository, never()).deleteByTargetTypeAndTargetIds(anyString(), anyList());
+        verify(systemUserNotificationRepository, never()).deleteByUserIds(anyList());
     }
 
     @Test
     void importUsersRejectsEmptyFileBeforeParsingOrMutatingData() {
         BusinessException exception = assertThrows(BusinessException.class,
-                () -> service.importUsers(new MockMultipartFile("file", "users.xlsx",
+                () -> fixture.service.importUsers(new MockMultipartFile("file", "users.xlsx",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[0]), false));
 
         assertEquals("导入文件不能为空！", exception.getMessage());
-        verifyNoInteractions(systemUserRoleService, systemPermissionService, systemRoleService,
-                systemCacheService, systemCacheInvalidationService, systemNotificationTargetMapper,
-                systemUserNotificationMapper);
+        verifyNoInteractions(systemUserRoleRepository, systemPermissionService, systemRoleService,
+                systemCacheService, systemCacheInvalidationService, systemNotificationTargetRepository,
+                systemUserNotificationRepository, systemUsersRepository, systemRoleRepository, revocationCoordinator);
     }
 
     @Test
     void importUsersMapsInvalidExcelToBusinessExceptionBeforeMutatingData() throws IOException {
         BusinessException exception = assertThrows(BusinessException.class,
-                () -> service.importUsers(new MockMultipartFile("file", "users.xlsx",
+                () -> fixture.service.importUsers(new MockMultipartFile("file", "users.xlsx",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", invalidXlsxBytes()), false));
 
         assertEquals("请上传有效的 .xlsx 格式 Excel 文件！", exception.getMessage());
-        verifyNoInteractions(systemUserRoleService, systemPermissionService, systemRoleService,
-                systemCacheService, systemCacheInvalidationService, systemNotificationTargetMapper,
-                systemUserNotificationMapper);
+        verifyNoInteractions(systemUserRoleRepository, systemPermissionService, systemRoleService,
+                systemCacheService, systemCacheInvalidationService, systemNotificationTargetRepository,
+                systemUserNotificationRepository, systemUsersRepository, systemRoleRepository, revocationCoordinator);
     }
 
     @Test
@@ -385,39 +343,26 @@ class SystemUsersServiceImplTest {
     }
 
     @Test
-    void simpleUsersQueryIncludesEnabledBackendAccountsWithEnabledRolesAndIsBounded() {
-        service.listSimpleUsers("alice", 999);
+    void simpleUsersQueryIsBoundedByTheServiceLimit() {
+        fixture.service.listSimpleUsers("alice", 999);
 
-        String sql = normalizeSql(service.lastListQuery.toSQL());
-        assertTrue(sql.contains("select `id`, `username`, `real_name`"), sql);
-        assertTrue(sql.contains("`status` = 0"), sql);
-        assertTrue(sql.contains("`system_user_role`"), sql);
-        assertTrue(sql.contains("`system_role`"), sql);
-        assertFalse(sql.contains("platform_scope"), sql);
-        assertTrue(sql.contains("`username` like '%alice%'"), sql);
-        assertTrue(sql.contains("`real_name` like '%alice%'"), sql);
-        assertTrue(sql.contains("limit 500"), sql);
+        verify(systemUsersRepository).listSimple("alice", 500);
     }
 
     @Test
     void simpleUsersQueryUsesDefaultAndMinimumBounds() {
-        service.listSimpleUsers(null, null);
-        assertTrue(normalizeSql(service.lastListQuery.toSQL()).contains("limit 100"));
+        fixture.service.listSimpleUsers(null, null);
+        verify(systemUsersRepository).listSimple(null, 100);
 
-        service.listSimpleUsers(null, 0);
-        String sql = normalizeSql(service.lastListQuery.toSQL());
-        assertFalse(sql.contains("platform_scope"), sql);
-        assertTrue(sql.contains("limit 1"));
+        fixture.service.listSimpleUsers(null, 0);
+        verify(systemUsersRepository).listSimple(null, 1);
     }
 
     @Test
-    void simpleUsersKeywordIsIndependentOfAnyLegacyDomainName() {
-        service.listSimpleUsers("unsupported", 10);
+    void simpleUsersKeywordPassesThroughUnchanged() {
+        fixture.service.listSimpleUsers("unsupported", 10);
 
-        String sql = normalizeSql(service.lastListQuery.toSQL());
-        assertTrue(sql.contains("`username` like '%unsupported%'"), sql);
-        assertFalse(sql.contains("platform_scope"), sql);
-        assertTrue(sql.contains("limit 10"), sql);
+        verify(systemUsersRepository).listSimple("unsupported", 10);
     }
 
     @Test
@@ -434,7 +379,7 @@ class SystemUsersServiceImplTest {
         TransactionSynchronizationManager.initSynchronization();
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
-            service.afterCommit(calls::incrementAndGet);
+            fixture.service.afterCommit(calls::incrementAndGet);
 
             assertEquals(0, calls.get());
             TransactionSynchronizationManager.getSynchronizations()
@@ -444,10 +389,6 @@ class SystemUsersServiceImplTest {
             TransactionSynchronizationManager.clearSynchronization();
             TransactionSynchronizationManager.setActualTransactionActive(false);
         }
-    }
-
-    private static String normalizeSql(String sql) {
-        return sql.replaceAll("\\s+", " ").toLowerCase();
     }
 
     private static byte[] invalidXlsxBytes() throws IOException {
@@ -468,107 +409,88 @@ class SystemUsersServiceImplTest {
         assertEquals(Exception.class, annotation.rollbackFor()[0]);
     }
 
-    private static final class CapturingSystemUsersService extends SystemUsersServiceImpl {
-        private final Map<Serializable, SystemUsers> users = new HashMap<>();
-        private QueryWrapper lastListQuery;
-        private List<Long> listedUserIds = List.of();
-        private boolean removeByIdsCalled;
+    private static final class Fixture {
+        private final Map<Long, SystemUsers> users = new HashMap<>();
+        private final SystemUsersServiceImpl service;
 
-        private boolean removeResult = true;
-        private boolean updateResult = true;
         private RuntimeException saveFailure;
         private RuntimeException updateFailure;
+        private boolean updateResult = true;
+        private boolean removeResult = true;
         private SystemUsers updatedUser;
         private boolean contactAddressSubmitted;
         private boolean introductionSubmitted;
+        private List<Long> listedUserIds = List.of();
+        private boolean removeByIdsCalled;
 
-        private CapturingSystemUsersService(SystemUserRoleService systemUserRoleService,
-                                            SystemPermissionService systemPermissionService,
-                                            SystemRoleService systemRoleService,
-                                            SystemCacheService systemCacheService,
-                                            SystemCacheInvalidationService systemCacheInvalidationService,
-                                            SystemNotificationTargetMapper systemNotificationTargetMapper,
-                                            SystemUserNotificationMapper systemUserNotificationMapper,
-                                            SystemAccountSecurityService accountSecurityService,
-                                            SystemUserAdvancedQueryBuilder advancedQueryBuilder) {
-            super(systemUserRoleService, systemPermissionService, systemRoleService, systemCacheService,
-                    systemCacheInvalidationService, systemNotificationTargetMapper, systemUserNotificationMapper,
-                    accountSecurityService, advancedQueryBuilder);
+        private Fixture(SystemUserRoleRepository systemUserRoleRepository,
+                        SystemPermissionService systemPermissionService,
+                        SystemRoleService systemRoleService,
+                        SystemCacheService systemCacheService,
+                        SystemCacheInvalidationService systemCacheInvalidationService,
+                        SystemNotificationTargetRepository systemNotificationTargetRepository,
+                        SystemUserNotificationRepository systemUserNotificationRepository,
+                        SystemUsersRepository systemUsersRepository,
+                        SystemRoleRepository systemRoleRepository,
+                        AuthenticationRevocationCoordinator revocationCoordinator) {
+            lenient().when(systemUsersRepository.findById(any())).thenAnswer(invocation -> users.get(invocation.getArgument(0)));
+            lenient().when(systemUsersRepository.findByIds(anyCollection())).thenAnswer(invocation -> {
+                Collection<Long> ids = invocation.getArgument(0);
+                listedUserIds = ids.stream().toList();
+                return ids.stream().map(users::get).filter(Objects::nonNull).toList();
+            });
+            lenient().when(systemUsersRepository.save(any())).thenAnswer(invocation -> {
+                if (saveFailure != null) {
+                    throw saveFailure;
+                }
+                return true;
+            });
+            lenient().when(systemUsersRepository.update(any())).thenAnswer(invocation -> {
+                if (updateFailure != null) {
+                    throw updateFailure;
+                }
+                updatedUser = invocation.getArgument(0);
+                return updateResult;
+            });
+            lenient().when(systemUsersRepository.updateSelfProfile(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+                if (updateFailure != null) {
+                    throw updateFailure;
+                }
+                UpdateSystemUserDTO source = invocation.getArgument(0);
+                String mobile = invocation.getArgument(1);
+                String email = invocation.getArgument(2);
+                String contactAddress = invocation.getArgument(3);
+                String introduction = invocation.getArgument(4);
+                contactAddressSubmitted = source.getContactAddress() != null;
+                introductionSubmitted = source.getIntroduction() != null;
+                updatedUser = SystemUsers.builder()
+                        .id(source.getId())
+                        .realName(source.getRealName())
+                        .mobile(mobile)
+                        .email(email)
+                        .avatar(source.getAvatar())
+                        .sex(source.getSex())
+                        .contactAddress(contactAddress)
+                        .introduction(introduction)
+                        .build();
+                return updateResult;
+            });
+            lenient().when(systemUsersRepository.removeById(any())).thenAnswer(invocation -> removeResult);
+            lenient().when(systemUsersRepository.removeByIds(anyCollection())).thenAnswer(invocation -> {
+                removeByIdsCalled = true;
+                return removeResult;
+            });
+            lenient().when(systemUsersRepository.existsByUsername(any(), any())).thenReturn(false);
+            lenient().when(systemUsersRepository.existsByMobile(any(), any())).thenReturn(false);
+            lenient().when(systemUsersRepository.existsByEmail(any(), any())).thenReturn(false);
+            this.service = new SystemUsersServiceImpl(systemUserRoleRepository, systemPermissionService,
+                    systemRoleService, systemCacheService, systemCacheInvalidationService,
+                    systemNotificationTargetRepository, systemUserNotificationRepository,
+                    systemUsersRepository, systemRoleRepository, revocationCoordinator);
         }
 
         private void putUser(Long id, String username) {
             users.put(id, SystemUsers.builder().id(id).username(username).build());
-        }
-
-        @Override
-        public SystemUsers getById(Serializable id) {
-            return users.get(id);
-        }
-
-        @Override
-        public boolean removeById(Serializable id) {
-            return removeResult;
-        }
-
-        @Override
-        public boolean updateById(SystemUsers entity) {
-            if (updateFailure != null) {
-                throw updateFailure;
-            }
-            updatedUser = entity;
-            return updateResult;
-        }
-
-        @Override
-        protected boolean updateSelfProfileFields(UpdateSystemUserDTO source, String mobile, String email,
-                                                  String contactAddress, String introduction) {
-            if (updateFailure != null) {
-                throw updateFailure;
-            }
-            contactAddressSubmitted = source.getContactAddress() != null;
-            introductionSubmitted = source.getIntroduction() != null;
-            updatedUser = SystemUsers.builder()
-                    .id(source.getId())
-                    .realName(source.getRealName())
-                    .mobile(mobile)
-                    .email(email)
-                    .avatar(source.getAvatar())
-                    .sex(source.getSex())
-                    .contactAddress(contactAddress)
-                    .introduction(introduction)
-                    .build();
-            return updateResult;
-        }
-
-        @Override
-        public boolean save(SystemUsers entity) {
-            if (saveFailure != null) {
-                throw saveFailure;
-            }
-            return true;
-        }
-
-        @Override
-        public boolean exists(QueryCondition queryCondition) {
-            return false;
-        }
-
-        @Override
-        public List<SystemUsers> list(QueryWrapper queryWrapper) {
-            lastListQuery = queryWrapper;
-            return List.of();
-        }
-
-        @Override
-        public List<SystemUsers> listByIds(Collection<? extends Serializable> ids) {
-            listedUserIds = ids.stream().map(Long.class::cast).toList();
-            return listedUserIds.stream().map(users::get).filter(java.util.Objects::nonNull).toList();
-        }
-
-        @Override
-        public boolean removeByIds(Collection<? extends Serializable> ids) {
-            removeByIdsCalled = true;
-            return removeResult;
         }
     }
 }

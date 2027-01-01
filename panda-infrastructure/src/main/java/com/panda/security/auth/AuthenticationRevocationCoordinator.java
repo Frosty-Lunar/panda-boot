@@ -3,18 +3,17 @@ package com.panda.security.auth;
 import com.panda.common.namespace.ProductNamespace;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Arrays;
 import java.util.regex.Pattern;
 
 /**
- * 会话撤销/账号版本推进的本地关闭及跨节点加速通知。
+ * 会话撤销 / 账号失效的本地关闭及跨节点加速通知。
  * Redis PubSub 丢失、重投或不可用均不改变认证权威；WS 仍逐帧、逐推送及定时严格复检。
  */
 @Component
@@ -22,16 +21,18 @@ import java.util.regex.Pattern;
 public class AuthenticationRevocationCoordinator {
 
     private static final String REVOCATION_CHANNEL_SUFFIX = ":AUTH:REVOCATION";
-    private static final Pattern SESSION_ID_PATTERN = Pattern.compile("[1-9][0-9]*\\.[0-9a-f]{32}");
+    private static final Pattern SESSION_ID = Pattern.compile(SystemSessionManager.SESSION_ID_REGEX);
     private static final Pattern NAMESPACE_PATTERN = Pattern.compile("[a-zA-Z0-9:_,.\\-]{1,200}");
 
+    private final SystemSessionManager sessions;
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectProvider<AuthenticatedConnectionRegistry> connectionRegistries;
     private final String namespace;
 
-    public AuthenticationRevocationCoordinator(StringRedisTemplate stringRedisTemplate,
+    public AuthenticationRevocationCoordinator(SystemSessionManager sessions, StringRedisTemplate stringRedisTemplate,
                                                ObjectProvider<AuthenticatedConnectionRegistry> connectionRegistries,
                                                Environment environment) {
+        this.sessions = sessions;
         this.stringRedisTemplate = stringRedisTemplate;
         this.connectionRegistries = connectionRegistries;
         String[] profiles = environment.getActiveProfiles();
@@ -54,33 +55,44 @@ public class AuthenticationRevocationCoordinator {
         return ProductNamespace.current() + REVOCATION_CHANNEL_SUFFIX + ":" + namespace;
     }
 
-    @EventListener
-    public void onSessionRevoked(SystemSessionRevokedEvent event) {
-        publishSessionRevoked(event.sessionId());
+    public void logout(String accessToken) {
+        publishSessionRevoked(sessions.logout(accessToken));
     }
 
-    /** Account writes are authoritative only after commit; rolled-back writes must not close connections. */
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onAccountAuthenticationChanged(SystemAccountAuthenticationChangedEvent event) {
-        publishAccountVersionChanged(event.userId(), event.authVersion());
-    }
-
-    /** Caller must revoke the authoritative session first; this method only closes/notifies connections. */
-    public void publishSessionRevoked(String sessionId) {
-        if (!isSessionId(sessionId)) {
-            return;
+    public boolean revokeSession(String sessionId) {
+        if (!isSessionId(sessionId) || !sessions.revokeSession(sessionId)) {
+            return false;
         }
-        closeLocalSession(sessionId);
+        publishSessionRevoked(sessionId);
+        return true;
+    }
+
+    public boolean revokeAccount(long userId) {
+        if (userId <= 0 || !sessions.revokeAll(userId)) {
+            return false;
+        }
+        closeLocal(registry -> registry.closeByUserId(userId));
+        publish("A|" + userId);
+        return true;
+    }
+
+    public void revokeAccountAfterCommit(long userId) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    revokeAccount(userId);
+                }
+            });
+        } else {
+            revokeAccount(userId);
+        }
+    }
+
+    private void publishSessionRevoked(String sessionId) {
+        closeLocal(registry -> registry.closeBySessionId(sessionId));
         publish("S|" + sessionId);
-    }
-
-    /** Caller must commit the new authoritative account version before invoking this hook. */
-    public void publishAccountVersionChanged(long userId, long authVersion) {
-        if (userId <= 0 || authVersion < 0) {
-            return;
-        }
-        closeLocalAccountVersion(userId, authVersion);
-        publish("A|" + userId + "|" + authVersion);
     }
 
     public void handleMessage(String payload) {
@@ -89,29 +101,21 @@ public class AuthenticationRevocationCoordinator {
         }
         String[] parts = payload.split("\\|", -1);
         if (parts.length == 2 && "S".equals(parts[0]) && isSessionId(parts[1])) {
-            closeLocalSession(parts[1]);
-        } else if (parts.length == 3 && "A".equals(parts[0])) {
+            closeLocal(registry -> registry.closeBySessionId(parts[1]));
+        } else if (parts.length == 2 && "A".equals(parts[0])) {
             try {
                 long userId = Long.parseLong(parts[1]);
-                long authVersion = Long.parseLong(parts[2]);
-                if (userId > 0 && authVersion >= 0) {
-                    closeLocalAccountVersion(userId, authVersion);
+                if (userId > 0) {
+                    closeLocal(registry -> registry.closeByUserId(userId));
                 }
             } catch (NumberFormatException ignored) {
-                // Invalid, old token-fingerprint or unknown wire formats are never authorization input.
+                // Invalid or unknown wire formats are never authorization input.
             }
         }
     }
 
     private static boolean isSessionId(String sessionId) {
-        if (sessionId == null || !SESSION_ID_PATTERN.matcher(sessionId).matches()) {
-            return false;
-        }
-        try {
-            return Long.parseLong(sessionId.substring(0, sessionId.indexOf('.'))) > 0;
-        } catch (NumberFormatException ignored) {
-            return false;
-        }
+        return sessionId != null && SESSION_ID.matcher(sessionId).matches();
     }
 
     private void publish(String payload) {
@@ -120,14 +124,6 @@ public class AuthenticationRevocationCoordinator {
         } catch (Exception exception) {
             log.warn("认证撤销加速通知失败；连接仍由权威复检保护", exception);
         }
-    }
-
-    private void closeLocalSession(String sessionId) {
-        closeLocal(registry -> registry.closeBySessionId(sessionId));
-    }
-
-    private void closeLocalAccountVersion(long userId, long authVersion) {
-        closeLocal(registry -> registry.closeByAccountVersion(userId, authVersion));
     }
 
     private void closeLocal(java.util.function.Consumer<AuthenticatedConnectionRegistry> action) {

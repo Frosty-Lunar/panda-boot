@@ -1,6 +1,8 @@
 package com.panda.service.impl;
 
 import com.panda.file.application.service.impl.SystemOssConfigServiceImpl;
+import com.panda.file.domain.repository.SystemOssConfigRepository;
+import org.mockito.Mockito;
 import com.panda.common.exception.BusinessException;
 import com.panda.file.domain.vo.oss.LocalDirBrowseVO;
 import com.panda.file.application.service.SystemOssConfigService;
@@ -19,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SystemOssConfigLocalDirListingTest {
 
-    private final SystemOssConfigServiceImpl service = new SystemOssConfigServiceImpl();
+    private final SystemOssConfigServiceImpl service = new SystemOssConfigServiceImpl(Mockito.mock(SystemOssConfigRepository.class));
 
     @Test
     void listsSubdirectoriesOnlyAndSortedCaseInsensitively(@TempDir Path temp) throws IOException {

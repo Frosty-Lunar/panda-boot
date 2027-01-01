@@ -8,7 +8,7 @@ import com.panda.system.domain.entity.SystemMenu;
 import com.panda.system.domain.vo.role.SystemRoleVO;
 import com.panda.security.auth.StpSystem;
 import com.panda.system.application.service.SystemCacheService;
-import com.panda.system.application.service.SystemMenuService;
+import com.panda.system.domain.repository.SystemMenuRepository;
 import com.panda.system.application.service.SystemPermissionService;
 import com.panda.system.application.service.SystemRoleService;
 import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 public class StpInterfaceImpl implements StpInterface {
     private final SystemPermissionService systemPermissionService;
     private final SystemRoleService systemRoleService;
-    private final SystemMenuService systemMenuService;
+    private final SystemMenuRepository systemMenuRepository;
     private final SystemCacheService systemCacheService;
 
     @Override
@@ -48,7 +48,7 @@ public class StpInterfaceImpl implements StpInterface {
                         if (menuIds.isEmpty()) {
                             return List.of();
                         }
-                        return systemMenuService.listByIds(menuIds).stream()
+                        return systemMenuRepository.findByIds(menuIds).stream()
                                 .filter(menu -> MenuTypeEnum.BUTTON.getType().equals(menu.getType()))
                                 .filter(menu -> CommonStatusEnum.isEnable(menu.getStatus()))
                                 .map(SystemMenu::getPermission)

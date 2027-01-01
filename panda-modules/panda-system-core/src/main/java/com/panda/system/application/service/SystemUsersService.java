@@ -7,18 +7,19 @@ import com.panda.system.domain.dto.user.ResetUserPasswordDTO;
 import com.panda.system.domain.dto.user.UpdateSystemUserDTO;
 import com.panda.system.domain.dto.user.UpdateUserRolesDTO;
 import com.panda.system.domain.dto.user.UpdateUserStatusDTO;
-import com.panda.system.domain.entity.SystemUsers;
+import com.panda.system.domain.vo.user.AdvancedFilterField;
 import com.panda.system.domain.vo.user.QuerySystemUserVO;
 import com.panda.system.domain.vo.user.SimpleSystemUserVO;
 import com.panda.system.domain.vo.user.UserRoleSummaryVO;
-import com.mybatisflex.core.service.IService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
-public interface SystemUsersService extends IService<SystemUsers> {
+public interface SystemUsersService {
     PageResult<QuerySystemUserVO> pageUsers(QuerySystemUserDTO querySystemUserDTO);
+
+    List<AdvancedFilterField> filterFields();
 
     QuerySystemUserVO getUser(Long id);
 

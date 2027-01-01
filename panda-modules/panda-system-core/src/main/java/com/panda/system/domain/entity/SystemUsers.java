@@ -1,7 +1,6 @@
 package com.panda.system.domain.entity;
 
 import com.panda.framework.entity.BaseEntity;
-import com.mybatisflex.annotation.Table;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -19,7 +18,6 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
-@Table(value = "system_users")
 public class SystemUsers extends BaseEntity implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
@@ -83,9 +81,6 @@ public class SystemUsers extends BaseEntity implements Serializable {
      */
     @Schema(title = "帐号状态（0正常 1停用）")
     private Integer status;
-
-    @Schema(hidden = true)
-    private Long authVersion;
 
     /**
      * 最后登录IP

@@ -1,11 +1,11 @@
 package com.panda.log.interfaces.event;
 
-import com.panda.log.interfaces.event.LoginLogEventListener;
+import cn.dev33.satoken.stp.parameter.SaLoginParameter;
+import cn.hutool.crypto.SecureUtil;
 import com.panda.log.application.login.LoginLogAsyncWriter;
 import com.panda.log.application.login.LoginLogEvent;
-import com.panda.security.auth.SystemSessionEstablishedEvent;
-import com.panda.security.auth.SystemSessionStore;
-import com.panda.security.auth.SystemSessionTerminatedEvent;
+import com.panda.security.auth.StpSystem;
+import com.panda.security.auth.SystemSessionManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -20,17 +20,24 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+/** 审计只观察 Sa-Token 官方会话生命周期；写入失败不能反向影响认证状态。 */
 @ExtendWith(MockitoExtension.class)
 class LoginLogEventListenerTest {
+
+    private static final String REFRESH_TOKEN = "test-long-token";
 
     @Mock
     private LoginLogAsyncWriter loginLogAsyncWriter;
 
     @Test
-    void completedSessionEventCapturesAuditSnapshotWithRawAccessToken() {
-        listener().onSessionEstablished(new SystemSessionEstablishedEvent(
-                "session-1", 1001L, "raw-access-token", 3L, metadata(), true));
+    void longSessionLoginCapturesTerminalSnapshot() {
+        var parameter = new SaLoginParameter().setTerminalExtra("username", "operator")
+                .setTerminalExtra("realName", "Operator").setTerminalExtra("clientIp", "203.0.113.10")
+                .setTerminalExtra("userAgent", "Mozilla/5.0");
+
+        listener().doLogin(SystemSessionManager.REFRESH_LOGIN_TYPE, 1001L, REFRESH_TOKEN, parameter);
 
         ArgumentCaptor<LoginLogEvent> audit = ArgumentCaptor.forClass(LoginLogEvent.class);
         verify(loginLogAsyncWriter).writeLoginLog(audit.capture());
@@ -38,53 +45,53 @@ class LoginLogEventListenerTest {
         assertEquals(1001L, captured.getLoginId());
         assertEquals("operator", captured.getUsername());
         assertEquals("Operator", captured.getRealName());
-        assertEquals("raw-access-token", captured.getTokenValue());
+        assertEquals(REFRESH_TOKEN, captured.getTokenValue());
         assertEquals(LoginLogEvent.EventType.LOGIN, captured.getEventType());
         assertEquals("203.0.113.10", captured.getClientIp());
     }
 
     @Test
-    void terminalSessionEventPassesFingerprintsWithoutHashingTwice() {
-        listener().onSessionTerminated(new SystemSessionTerminatedEvent(
-                sessionRecord("session-1", "fp-current", "fp-previous"), "REPLACED"));
+    void closureCallbacksHashTokenOnceAndPassFingerprint() {
+        listener().doLogout(SystemSessionManager.REFRESH_LOGIN_TYPE, "1001", REFRESH_TOKEN);
 
-        verify(loginLogAsyncWriter).writeLogoutLogByFingerprint(eq(1001L), eq("operator"),
-                eq("fp-current"), eq(LoginLogEvent.EventType.REPLACED), any(LocalDateTime.class), eq("被顶下线"));
-        verify(loginLogAsyncWriter).writeLogoutLogByFingerprint(eq(1001L), eq("operator"),
-                eq("fp-previous"), eq(LoginLogEvent.EventType.REPLACED), any(LocalDateTime.class), eq("被顶下线"));
+        verify(loginLogAsyncWriter).writeLogoutLogByFingerprint(eq(1001L), eq(null), eq(SecureUtil.sha256(REFRESH_TOKEN)),
+                eq(LoginLogEvent.EventType.LOGOUT), any(LocalDateTime.class), eq("退出登录"));
     }
 
     @Test
-    void terminalSessionWithoutPreviousFingerprintOnlyClosesCurrentAccess() {
-        listener().onSessionTerminated(new SystemSessionTerminatedEvent(
-                sessionRecord("session-1", "fp-current", null), "LOGOUT"));
+    void replacedCallbackUsesReplacedEventType() {
+        listener().doReplaced(SystemSessionManager.REFRESH_LOGIN_TYPE, "1001", REFRESH_TOKEN);
 
-        verify(loginLogAsyncWriter).writeLogoutLogByFingerprint(eq(1001L), eq("operator"),
-                eq("fp-current"), eq(LoginLogEvent.EventType.LOGOUT), any(LocalDateTime.class), eq("会话已撤销"));
+        verify(loginLogAsyncWriter).writeLogoutLogByFingerprint(eq(1001L), eq(null), eq(SecureUtil.sha256(REFRESH_TOKEN)),
+                eq(LoginLogEvent.EventType.REPLACED), any(LocalDateTime.class), eq("被顶下线"));
+    }
+
+    @Test
+    void renewingShortCredentialsDoesNotCreateOrCloseLoginAudit() {
+        listener().doLogin(StpSystem.LOGIN_TYPE, 1001L, "test-short-token", new SaLoginParameter());
+        listener().doLogout(StpSystem.LOGIN_TYPE, 1001L, "test-short-token");
+
+        verifyNoInteractions(loginLogAsyncWriter);
     }
 
     @Test
     void auditObserverFailureCannotUndoCompletedAuthentication() {
         doThrow(new IllegalStateException("storage unavailable")).when(loginLogAsyncWriter).writeLoginLog(any());
 
-        assertDoesNotThrow(() -> listener().onSessionEstablished(new SystemSessionEstablishedEvent(
-                "session-1", 1001L, "raw-access-token", 3L, metadata(), false)));
+        assertDoesNotThrow(() -> listener().doLogin(SystemSessionManager.REFRESH_LOGIN_TYPE, 1001L, REFRESH_TOKEN,
+                new SaLoginParameter()));
+        assertDoesNotThrow(() -> listener().doLogout(SystemSessionManager.REFRESH_LOGIN_TYPE, 1001L, REFRESH_TOKEN));
+    }
+
+    @Test
+    void kickoutCallbackClosesLongSessionAudit() {
+        listener().doKickout(SystemSessionManager.REFRESH_LOGIN_TYPE, 1001L, REFRESH_TOKEN);
+
+        verify(loginLogAsyncWriter).writeLogoutLogByFingerprint(eq(1001L), eq(null), eq(SecureUtil.sha256(REFRESH_TOKEN)),
+                eq(LoginLogEvent.EventType.KICKOUT), any(LocalDateTime.class), eq("被踢下线"));
     }
 
     private LoginLogEventListener listener() {
         return new LoginLogEventListener(loginLogAsyncWriter);
-    }
-
-    private static SystemSessionStore.TerminalMetadata metadata() {
-        return new SystemSessionStore.TerminalMetadata("device-1", "operator", "Operator",
-                "203.0.113.10", "Mozilla/5.0");
-    }
-
-    private static SystemSessionStore.SessionRecord sessionRecord(String sessionId,
-                                                                  String accessFingerprint,
-                                                                  String previousFingerprint) {
-        return new SystemSessionStore.SessionRecord(sessionId, 1001L, 3L, 4L, "TERMINATED",
-                1000L, 2000L, 3000L, 1500L, "refresh-digest",
-                accessFingerprint, 2000L, previousFingerprint, 1500L, "", 0, metadata());
     }
 }

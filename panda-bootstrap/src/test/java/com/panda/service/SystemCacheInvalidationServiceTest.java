@@ -2,24 +2,18 @@ package com.panda.service;
 
 import com.panda.system.application.service.SystemCacheService;
 import com.panda.system.application.service.SystemCacheInvalidationService;
-import com.panda.system.application.service.DictDataVersionService;
 import com.panda.common.constant.CacheConstant;
 import com.panda.common.constant.DictTypeConstants;
 import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -29,8 +23,6 @@ class SystemCacheInvalidationServiceTest {
 
     @Mock
     private SystemCacheService systemCacheService;
-    @Mock
-    private DictDataVersionService dictDataVersionService;
 
     @AfterEach
     void clearTransactionSynchronization() {
@@ -44,7 +36,7 @@ class SystemCacheInvalidationServiceTest {
     void menuUpdateInvalidationRunsOnlyAfterTransactionCommit() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         TransactionSynchronizationManager.initSynchronization();
-        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService, dictDataVersionService);
+        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService);
 
         invalidationService.invalidateMenuUpdated(99L);
 
@@ -60,7 +52,7 @@ class SystemCacheInvalidationServiceTest {
 
     @Test
     void dictItemMoveInvalidatesOldAndNewDictionaryLists() {
-        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService, dictDataVersionService);
+        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService);
 
         invalidationService.invalidateDictItemUpdated(10L, 1L, "login_status", 2L, "account_status");
 
@@ -70,15 +62,11 @@ class SystemCacheInvalidationServiceTest {
         verify(systemCacheService).evict(SystemBusinessCacheTypes.DICT_ITEM_LIST_BY_TYPE_ID, "2");
         verify(systemCacheService).evict(SystemBusinessCacheTypes.DICT_ITEM_LIST_BY_TYPE_CODE, "account_status");
         verify(systemCacheService).evict(SystemBusinessCacheTypes.DICT_ITEM_ALL_ENABLED, CacheConstant.CACHE_KEY_ALL);
-        // 版本号必须在数据缓存驱逐之后再递增，否则客户端可能把旧缓存数据与新版本一起保存
-        InOrder inOrder = inOrder(systemCacheService, dictDataVersionService);
-        inOrder.verify(systemCacheService).evict(SystemBusinessCacheTypes.DICT_ITEM_ALL_ENABLED, CacheConstant.CACHE_KEY_ALL);
-        inOrder.verify(dictDataVersionService).bump();
     }
 
     @Test
     void userInvalidationEvictsUserInfoAndAllAuthorizationCacheVariants() {
-        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService, dictDataVersionService);
+        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService);
 
         invalidationService.invalidateUser(7L);
 
@@ -97,7 +85,7 @@ class SystemCacheInvalidationServiceTest {
 
     @Test
     void roleUpdateInvalidatesTheDedicatedUserRoleRelationsPartition() {
-        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService, dictDataVersionService);
+        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService);
 
         invalidationService.invalidateRoleUpdated(5L);
 
@@ -115,7 +103,7 @@ class SystemCacheInvalidationServiceTest {
 
     @Test
     void userInfoInvalidationEvictsOnlyUserInfo() {
-        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService, dictDataVersionService);
+        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService);
 
         invalidationService.invalidateUserInfo(7L);
 
@@ -125,7 +113,7 @@ class SystemCacheInvalidationServiceTest {
 
     @Test
     void userInvalidationIgnoresNullUserIdWithoutTouchingRedis() {
-        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService, dictDataVersionService);
+        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService);
 
         invalidationService.invalidateUser(null);
 
@@ -134,7 +122,7 @@ class SystemCacheInvalidationServiceTest {
 
     @Test
     void roleMenuInvalidationClearsRoleMenuPartitionAndDerivedAuthorizationCaches() {
-        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService, dictDataVersionService);
+        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService);
 
         invalidationService.invalidateRoleMenus(5L);
 
@@ -143,14 +131,14 @@ class SystemCacheInvalidationServiceTest {
     }
 
     @Test
-    void dictInvalidationSurvivesRedisFailureWithoutFailingCommittedWrites() {
-        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService, dictDataVersionService);
-        // invalidateDictItemCreated 只做逐键驱逐(evict)，全部失败也不外抛
+    void dictInvalidationContinuesWhenEvictionOfOneKeyFails() {
+        SystemCacheInvalidationService invalidationService = new SystemCacheInvalidationService(systemCacheService);
         doThrow(new IllegalStateException("redis down"))
-                .when(systemCacheService).evict(any(), anyString());
+                .when(systemCacheService).evict(SystemBusinessCacheTypes.DICT_ITEM_LIST_BY_TYPE_ID, "1");
 
-        assertDoesNotThrow(() -> invalidationService.invalidateDictItemCreated(1L, DictTypeConstants.LOGIN_STATUS));
-        // 驱逐逐个失败也不能跳过版本递增，否则客户端将长期滞留旧字典
-        verify(dictDataVersionService).bump();
+        invalidationService.invalidateDictItemCreated(1L, DictTypeConstants.LOGIN_STATUS);
+
+        verify(systemCacheService).evict(SystemBusinessCacheTypes.DICT_ITEM_LIST_BY_TYPE_CODE, DictTypeConstants.LOGIN_STATUS);
+        verify(systemCacheService).evict(SystemBusinessCacheTypes.DICT_ITEM_ALL_ENABLED, CacheConstant.CACHE_KEY_ALL);
     }
 }

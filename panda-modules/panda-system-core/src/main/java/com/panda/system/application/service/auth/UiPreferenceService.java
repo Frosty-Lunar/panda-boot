@@ -2,11 +2,11 @@ package com.panda.system.application.service.auth;
 
 import com.panda.common.constant.CacheConstant;
 import com.panda.common.exception.BusinessException;
-import com.panda.system.domain.entity.SystemUserUiPreference;
-import com.panda.system.domain.vo.auth.UiPreferenceDocument;
-import com.panda.system.infrastructure.persistence.mapper.SystemUserUiPreferenceMapper;
 import com.panda.system.application.service.SystemCacheService;
 import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
+import com.panda.system.domain.entity.SystemUserUiPreference;
+import com.panda.system.domain.repository.SystemUserUiPreferenceRepository;
+import com.panda.system.domain.vo.auth.UiPreferenceDocument;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -26,7 +26,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class UiPreferenceService {
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
-    private final SystemUserUiPreferenceMapper mapper;
+    private final SystemUserUiPreferenceRepository repository;
     private final SystemCacheService systemCacheService;
     private final ObjectMapper objectMapper;
     private final UiPreferencePolicy policy;
@@ -51,12 +51,12 @@ public class UiPreferenceService {
                 .setLayoutConfig(objectMapper.writeValueAsString(checked.layout()))
                 .setGeneralConfig(objectMapper.writeValueAsString(checked.general()))
                 .setSchemaVersion(1);
-        SystemUserUiPreference existing = mapper.findByUserId(userId);
+        SystemUserUiPreference existing = repository.findByUserId(userId);
         if (existing == null) {
             try {
-                mapper.insert(values);
+                repository.save(values);
             } catch (DuplicateKeyException exception) {
-                existing = mapper.findByUserId(userId);
+                existing = repository.findByUserId(userId);
                 if (existing == null) {
                     throw exception;
                 }
@@ -82,7 +82,7 @@ public class UiPreferenceService {
     }
 
     private UiPreferenceDocument loadFromDb(Long userId) {
-        SystemUserUiPreference row = mapper.findByUserId(userId);
+        SystemUserUiPreference row = repository.findByUserId(userId);
         if (row == null) {
             return null;
         }
@@ -98,7 +98,7 @@ public class UiPreferenceService {
         existing.setLayoutConfig(values.getLayoutConfig());
         existing.setGeneralConfig(values.getGeneralConfig());
         existing.setSchemaVersion(values.getSchemaVersion());
-        mapper.update(existing);
+        repository.update(existing);
     }
 
     private Map<String, Object> readMap(String json) {

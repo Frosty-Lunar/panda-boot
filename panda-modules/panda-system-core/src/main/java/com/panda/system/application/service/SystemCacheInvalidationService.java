@@ -26,7 +26,6 @@ public class SystemCacheInvalidationService {
     private static final String LOGIN_TYPE_USER = "user";
 
     private final SystemCacheService systemCacheService;
-    private final DictDataVersionService dictDataVersionService;
 
     public void invalidateMenuCreated() {
         afterCommit(this::evictMenuDerivedCaches);
@@ -113,7 +112,6 @@ public class SystemCacheInvalidationService {
             evictDictTypeCaches();
             evictDictItemCaches(dictTypeId, typeCode);
             evictAllEnabledDictItems();
-            bumpDictDataVersion();
         });
     }
 
@@ -121,7 +119,6 @@ public class SystemCacheInvalidationService {
         afterCommit(() -> {
             evictDictItemCaches(dictTypeId, typeCode);
             evictAllEnabledDictItems();
-            bumpDictDataVersion();
         });
     }
 
@@ -134,7 +131,6 @@ public class SystemCacheInvalidationService {
                 evictDictItemCaches(newDictTypeId, newTypeCode);
             }
             evictAllEnabledDictItems();
-            bumpDictDataVersion();
         });
     }
 
@@ -143,7 +139,6 @@ public class SystemCacheInvalidationService {
             evictKey(SystemBusinessCacheTypes.DICT_ITEM_INFO, stringKey(itemId));
             evictDictItemCaches(dictTypeId, typeCode);
             evictAllEnabledDictItems();
-            bumpDictDataVersion();
         });
     }
 
@@ -156,7 +151,6 @@ public class SystemCacheInvalidationService {
                     SystemBusinessCacheTypes.DICT_ITEM_ALL_ENABLED,
                     SystemBusinessCacheTypes.DICT_ITEM_INFO
             );
-            bumpDictDataVersion();
         });
     }
 
@@ -236,14 +230,6 @@ public class SystemCacheInvalidationService {
 
     private void evictAllEnabledDictItems() {
         evictKey(SystemBusinessCacheTypes.DICT_ITEM_ALL_ENABLED, CacheConstant.CACHE_KEY_ALL);
-    }
-
-    /**
-     * 必须在数据缓存全部驱逐之后再递增版本号：客户端看到新版本才会重新拉取，
-     * 若版本先变而数据缓存未驱逐，客户端会把旧缓存数据与“新版本”一起存下来。
-     */
-    private void bumpDictDataVersion() {
-        dictDataVersionService.bump();
     }
 
     private void evictKey(BusinessCacheType<?> cacheType, String key) {

@@ -8,12 +8,11 @@ import com.panda.file.domain.entity.SystemOssConfig;
 import com.panda.file.domain.vo.oss.FindSystemOssConfigVO;
 import com.panda.file.domain.vo.oss.LocalDirBrowseVO;
 import com.panda.file.domain.vo.oss.QuerySystemOssConfigVO;
-import com.mybatisflex.core.service.IService;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
-public interface SystemOssConfigService extends IService<SystemOssConfig> {
+public interface SystemOssConfigService {
 
     String STORAGE_TYPE_S3_COMPATIBLE = "S3_COMPATIBLE";
     String STORAGE_TYPE_LOCAL_FILESYSTEM = "LOCAL_FILESYSTEM";
@@ -24,6 +23,8 @@ public interface SystemOssConfigService extends IService<SystemOssConfig> {
     Integer HEALTH_UNKNOWN = 0;
     Integer HEALTH_AVAILABLE = 1;
     Integer HEALTH_UNAVAILABLE = 2;
+
+    SystemOssConfig getById(Long id);
 
     PageResult<QuerySystemOssConfigVO> pageOssConfigs(QuerySystemOssConfigDTO dto);
 

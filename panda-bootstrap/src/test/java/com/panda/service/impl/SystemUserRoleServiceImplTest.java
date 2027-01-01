@@ -3,6 +3,7 @@ package com.panda.service.impl;
 import com.panda.system.application.service.impl.SystemUserRoleServiceImpl;
 import com.panda.common.constant.CacheConstant;
 import com.panda.system.domain.entity.SystemUserRole;
+import com.panda.system.domain.repository.SystemUserRoleRepository;
 import com.panda.system.application.service.SystemCacheService;
 import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,8 @@ import static org.mockito.Mockito.when;
 class SystemUserRoleServiceImplTest {
 
     @Mock
+    private SystemUserRoleRepository systemUserRoleRepository;
+    @Mock
     private SystemCacheService systemCacheService;
 
     @Test
@@ -34,7 +37,8 @@ class SystemUserRoleServiceImplTest {
                 eq(CacheConstant.CACHE_TTL_LONG)
         )).thenReturn(expected);
 
-        List<SystemUserRole> result = new SystemUserRoleServiceImpl(systemCacheService).getRolesByUserId(42L);
+        List<SystemUserRole> result = new SystemUserRoleServiceImpl(systemUserRoleRepository, systemCacheService)
+                .getRolesByUserId(42L);
 
         assertSame(expected, result);
         verify(systemCacheService).getOrLoad(

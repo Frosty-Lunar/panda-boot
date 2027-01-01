@@ -80,7 +80,7 @@ class ObjectStorageConfigAccessorTest {
                 "connection failed",
                 LocalDateTime.of(2026, 7, 10, 9, 45)
         ));
-        verify(systemOssConfigService, never()).updateById(any(SystemOssConfig.class));
+        verify(systemOssConfigService, never()).updateHealthSuccess(any(), any());
     }
 
     private static SystemOssConfig config(Long id, int priority, int status, int healthStatus) {

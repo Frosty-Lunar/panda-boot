@@ -8,7 +8,7 @@ import com.panda.system.domain.vo.dashboard.AnalysisDataVO.TrendsData;
 import com.panda.system.domain.vo.dashboard.AnalysisOverviewStatsVO;
 import com.panda.system.domain.vo.dashboard.WorkspaceDataVO;
 import com.panda.system.domain.vo.monitor.SystemMonitorSummaryVO;
-import com.panda.system.infrastructure.persistence.mapper.dashboard.DashboardAnalyticsMapper;
+import com.panda.system.domain.repository.DashboardAnalyticsRepository;
 import com.panda.api.log.LogAnalytics;
 import com.panda.api.log.LogPage;
 import com.panda.api.log.LoginLogQueryApi;
@@ -47,7 +47,7 @@ public class DashboardServiceImpl implements DashboardService {
     /** 工作台登录动态展示条数 */
     private static final int RECENT_LOGIN_LOG_SIZE = 5;
 
-    private final DashboardAnalyticsMapper dashboardAnalyticsMapper;
+    private final DashboardAnalyticsRepository dashboardAnalyticsRepository;
     private final LogAnalyticsApi logAnalytics;
     private final SystemMonitorService systemMonitorService;
     private final ObjectProvider<LoginLogQueryApi> loginLogQueryProvider;
@@ -64,7 +64,7 @@ public class DashboardServiceImpl implements DashboardService {
 LogAnalytics logs = logAnalytics.analytics(todayStart, tomorrowStart, analyticsWindowStart);
 
         // 1. 顶栏四张真实统计卡：一次聚合查询，避免一次页面加载执行八次独立 COUNT。
-        AnalysisOverviewStatsVO overviewStats = dashboardAnalyticsMapper.selectOverviewStats(
+        AnalysisOverviewStatsVO overviewStats = dashboardAnalyticsRepository.selectOverviewStats(
                 todayStart, tomorrowStart, PUBLISHED_STATUS);
         OverviewData overview = OverviewData.builder()
                 .user(cardItem(overviewStats == null ? null : overviewStats.getUserTotal(),

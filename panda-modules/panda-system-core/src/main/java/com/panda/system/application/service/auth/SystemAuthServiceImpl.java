@@ -10,16 +10,17 @@ import com.panda.system.domain.dto.auth.SystemLoginRequest;
 import com.panda.system.domain.dto.auth.UpdatePasswordRequest;
 import com.panda.system.domain.dto.auth.UpdateProfileRequest;
 import com.panda.system.domain.entity.SystemUsers;
+import com.panda.system.domain.repository.SystemUsersRepository;
 import com.panda.system.domain.dto.user.UpdateSystemUserDTO;
 import com.panda.system.domain.vo.auth.SystemLoginResponse;
 import com.panda.system.domain.vo.auth.SystemUserInfoResponse;
 import com.panda.api.log.LoginLogVO;
 import com.panda.system.domain.vo.menu.GetSystemMenuTreeVO;
 import com.panda.system.domain.vo.role.SystemRoleVO;
+import com.panda.security.auth.AuthenticationRevocationCoordinator;
 import com.panda.security.auth.StpSystem;
 import com.panda.security.auth.SystemSessionManager;
-import com.panda.security.auth.SystemSessionStore.TerminalMetadata;
-import com.panda.system.application.service.SystemAccountSecurityService;
+import com.panda.security.auth.SystemSessionManager.TerminalMetadata;
 import com.panda.api.log.LoginLogRecorder;
 import com.panda.api.log.LoginLogQueryApi;
 import com.panda.common.exception.BusinessException;
@@ -36,15 +37,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static com.panda.system.domain.entity.table.SystemUsersTableDef.SYSTEM_USERS;
 import static com.panda.common.util.CollectionUtils.convertSet;
 
 /**
@@ -61,9 +59,9 @@ import static com.panda.common.util.CollectionUtils.convertSet;
 public class SystemAuthServiceImpl implements SystemAuthService {
 
     private static final String LOGIN_FAILURE_MESSAGE = "用户名或密码错误";
-    private static final String REFRESH_EXPIRED_MESSAGE = "登录状态已过期，请重新登录";
 
     private final SystemUsersService systemUsersService;
+    private final SystemUsersRepository systemUsersRepository;
     private final SystemCacheInvalidationService systemCacheInvalidationService;
     private final SystemRoleService systemRoleService;
     private final SystemMenuService systemMenuService;
@@ -71,8 +69,8 @@ public class SystemAuthServiceImpl implements SystemAuthService {
     private final ObjectProvider<LoginLogQueryApi> loginLogQueryProvider;
     private final LoginFailGuard loginFailGuard;
     private final ClientIpResolver clientIpResolver;
-    private final RefreshTokenService refreshTokenService;
-    private final SystemAccountSecurityService accountSecurityService;
+    private final SystemSessionManager sessions;
+    private final AuthenticationRevocationCoordinator revocations;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -95,7 +93,7 @@ public class SystemAuthServiceImpl implements SystemAuthService {
     @Override
     public SystemUserInfoResponse getLoginUserInfo() {
         Long userId = StpSystem.getLoginIdAsLong();
-        SystemUsers user = systemUsersService.getById(userId);
+        SystemUsers user = systemUsersRepository.findById(userId);
         ThrowUtil.throwIfEmpty(user, "用户不存在");
 
         List<SystemRoleVO> roles = getEnabledSystemRoles(userId);
@@ -127,25 +125,24 @@ public class SystemAuthServiceImpl implements SystemAuthService {
 
     @Override
     public void logout() {
-        String accessToken = StpSystem.getTokenValue();
-        // Authoritative SID must be terminal before Sa-Token cleanup; failures must propagate.
-        refreshTokenService.revokeAccessSession(accessToken);
-        StpSystem.logout();
+        revocations.logout(StpSystem.getTokenValue());
     }
 
     @Override
     public SystemLoginResponse refresh(String refreshToken, String deviceId, HttpServletRequest httpRequest) {
-        SystemSessionManager.IssuedTokens issued = refreshTokenService.rotate(refreshToken, deviceId);
-        SystemUsers user = systemUsersService.getById(issued.userId());
-        ThrowUtil.throwIfEmpty(user, REFRESH_EXPIRED_MESSAGE);
-        return response(issued);
+        return response(sessions.refresh(refreshToken, deviceId, this::canRefresh));
+    }
+
+    private boolean canRefresh(long userId) {
+        SystemUsers user = systemUsersRepository.findById(userId);
+        return user != null && CommonStatusEnum.isEnable(user.getStatus()) && systemRoleService.hasEnabledRole(userId);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateProfile(UpdateProfileRequest request) {
         Long userId = StpSystem.getLoginIdAsLong();
-        SystemUsers user = systemUsersService.getById(userId);
+        SystemUsers user = systemUsersRepository.findById(userId);
         ThrowUtil.throwIfEmpty(user, "用户不存在");
 
         ThrowUtil.throwIf(!Boolean.TRUE.equals(systemUsersService.updateSelfProfile(UpdateSystemUserDTO.builder()
@@ -168,7 +165,7 @@ public class SystemAuthServiceImpl implements SystemAuthService {
         ThrowUtil.throwIf(!request.getNewPassword().equals(request.getConfirmPassword()), "两次输入的密码不一致");
 
         Long userId = StpSystem.getLoginIdAsLong();
-        SystemUsers user = systemUsersService.getById(userId);
+        SystemUsers user = systemUsersRepository.findById(userId);
         ThrowUtil.throwIfEmpty(user, "用户不存在");
 
         ThrowUtil.throwIf(!PasswordUtils.matches(request.getOldPassword(), user.getPassword()), "旧密码错误");
@@ -177,36 +174,16 @@ public class SystemAuthServiceImpl implements SystemAuthService {
                 .id(userId)
                 .password(PasswordUtils.encode(request.getNewPassword()))
                 .build();
-        ThrowUtil.throwIf(!Boolean.TRUE.equals(systemUsersService.updateById(updateUser)), "密码修改失败，请稍后重试");
-        accountSecurityService.advanceVersion(userId);
-        afterCommit(() -> kickoutUser(userId));
+        ThrowUtil.throwIf(!Boolean.TRUE.equals(systemUsersRepository.update(updateUser)), "密码修改失败，请稍后重试");
+        revocations.revokeAccountAfterCommit(userId);
 
         log.info("管理员修改密码成功并踢出所有登录会话: userId={}", userId);
     }
 
     // ==================== 私有方法 ====================
 
-    private void afterCommit(Runnable task) {
-        if (TransactionSynchronizationManager.isActualTransactionActive()
-                && TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    task.run();
-                }
-            });
-            return;
-        }
-        task.run();
-    }
-
-    private void kickoutUser(Long userId) {
-        // The password transaction already advanced authVersion; every SID guard validates it.
-        StpSystem.getStpLogic().kickout(userId);
-    }
-
     private SystemLoginResponse doLogin(SystemLoginRequest request, String clientIp, String userAgent, String deviceId) {
-        SystemUsers user = systemUsersService.getOne(SYSTEM_USERS.USERNAME.eq(request.getUsername()));
+        SystemUsers user = systemUsersRepository.findByUsername(request.getUsername());
         ThrowUtil.throwIfEmpty(user, LOGIN_FAILURE_MESSAGE);
 
         ThrowUtil.throwIf(
@@ -223,7 +200,7 @@ public class SystemAuthServiceImpl implements SystemAuthService {
                 .loginTime(LocalDateTime.now())
                 .loginIp(clientIp)
                 .build();
-        if (Boolean.TRUE.equals(systemUsersService.updateById(updateUser))) {
+        if (Boolean.TRUE.equals(systemUsersRepository.update(updateUser))) {
             systemCacheInvalidationService.invalidateUserInfo(user.getId());
         }
 
@@ -235,9 +212,7 @@ public class SystemAuthServiceImpl implements SystemAuthService {
     }
 
     private SystemLoginResponse createAccessToken(SystemUsers user, String clientIp, String userAgent, String deviceId) {
-        Long version = user.getAuthVersion();
-        ThrowUtil.throwIf(version == null || version < 0, REFRESH_EXPIRED_MESSAGE);
-        return response(refreshTokenService.issue(user.getId(), version,
+        return response(sessions.issue(user.getId(),
                 new TerminalMetadata(deviceId, user.getUsername(), user.getRealName(), clientIp, userAgent)));
     }
 

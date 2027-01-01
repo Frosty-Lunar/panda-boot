@@ -5,8 +5,8 @@ import com.panda.system.application.service.auth.UserSavedViewPolicy;
 import com.panda.system.application.service.auth.UserSavedViewPolicy.Edit;
 import com.panda.system.application.service.auth.UserSavedViewService;
 import com.panda.system.domain.entity.SystemUsers;
+import com.panda.system.domain.repository.SystemUsersRepository;
 import com.panda.system.domain.vo.view.UserSavedView;
-import com.panda.system.infrastructure.persistence.mapper.SystemUsersMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,7 @@ class UserSavedViewServiceIntegrationTest {
     private static final String PAGE = "users";
     private static final String OTHER_PAGE = "roles";
 
-    @Autowired private SystemUsersMapper users;
+    @Autowired private SystemUsersRepository users;
     @Autowired private UserSavedViewService service;
     @Autowired private UserSavedViewPolicy policy;
 
@@ -44,7 +44,7 @@ class UserSavedViewServiceIntegrationTest {
 
     @AfterEach
     void deleteFixtures() {
-        accounts.forEach(users::deleteById);
+        accounts.forEach(users::removeById);
     }
 
     @Test
@@ -92,7 +92,7 @@ class UserSavedViewServiceIntegrationTest {
         String unique = UUID.randomUUID().toString().substring(0, 12);
         var user = SystemUsers.builder().username("sv_" + unique)
                 .password(UUID.randomUUID().toString()).realName("筛选视图回归测试").status(0).build();
-        users.insertSelective(user);
+        users.save(user);
         accounts.add(user.getId());
         return user.getId();
     }

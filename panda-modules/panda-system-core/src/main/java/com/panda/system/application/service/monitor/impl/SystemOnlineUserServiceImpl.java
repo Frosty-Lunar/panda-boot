@@ -2,38 +2,35 @@ package com.panda.system.application.service.monitor.impl;
 
 import cn.hutool.core.text.CharSequenceUtil;
 import cn.hutool.http.useragent.UserAgentUtil;
-import com.mybatisflex.core.query.QueryWrapper;
 import com.panda.common.entity.PageParam;
 import com.panda.common.entity.PageResult;
 import com.panda.common.exception.BusinessException;
+import com.panda.security.auth.AuthenticationRevocationCoordinator;
+import com.panda.security.auth.SystemSessionManager;
+import com.panda.security.auth.SystemSessionManager.Terminal;
+import com.panda.system.application.service.monitor.SystemOnlineUserService;
 import com.panda.system.domain.dto.monitor.onlineuser.OnlineUserQueryDTO;
 import com.panda.system.domain.entity.SystemUsers;
+import com.panda.system.domain.repository.SystemUsersRepository;
 import com.panda.system.domain.vo.monitor.onlineuser.OnlineUserStatsVO;
 import com.panda.system.domain.vo.monitor.onlineuser.OnlineUserVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemUsersMapper;
-import com.panda.security.auth.SystemSessionManager;
-import com.panda.security.auth.SystemSessionStore.SessionRecord;
-import com.panda.system.application.service.monitor.SystemOnlineUserService;
-import com.panda.system.application.service.SystemAccountSecurityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.panda.system.domain.entity.table.SystemUsersTableDef.SYSTEM_USERS;
-
 /**
- * 有效登录会话的有界索引投影，不代表浏览器或网络连接当前在线。
- * 认证状态由严格会话存储和数据库账号版本共同判定，日志只负责观察。
+ * Sa-Token 登录会话的有界索引投影，不代表浏览器或网络连接当前在线。
+ * 认证状态由 Sa-Token 官方会话存储判定，日志只负责观察。
  */
 @Service
 @RequiredArgsConstructor
@@ -41,10 +38,13 @@ import static com.panda.system.domain.entity.table.SystemUsersTableDef.SYSTEM_US
 public class SystemOnlineUserServiceImpl implements SystemOnlineUserService {
 
     private static final int MAX_FILTER_ACCOUNTS = 500;
+    private static final int MAX_SESSION_OFFSET = 100_000;
+    /** 一次最多枚举的 Account-Session 数，与分页偏移上限一致。 */
+    private static final int MAX_SAMPLED_SESSIONS = 100_000;
 
     private final SystemSessionManager sessionManager;
-    private final SystemUsersMapper usersMapper;
-    private final SystemAccountSecurityService accountSecurityService;
+    private final SystemUsersRepository systemUsersRepository;
+    private final AuthenticationRevocationCoordinator revocationCoordinator;
 
     @Override
     public PageResult<OnlineUserVO> pageQuery(OnlineUserQueryDTO queryDTO) {
@@ -59,43 +59,57 @@ public class SystemOnlineUserServiceImpl implements SystemOnlineUserService {
             return PageResult.empty();
         }
         int offset = Math.toIntExact((long) (pageNo - 1) * pageSize);
-        if (offset > 100_000) {
+        if (offset > MAX_SESSION_OFFSET) {
             throw new BusinessException(400, "在线会话分页偏移超过100000，请缩小查询范围");
         }
-        var page = sessionManager.querySessions(offset, pageSize, accountIds,
-                CharSequenceUtil.trimToNull(queryDTO.getLoginIp()));
-        Set<Long> rowIds = page.records().stream().map(SessionRecord::userId).collect(Collectors.toSet());
-        Map<Long, SystemUsers> users = rowIds.isEmpty() ? Map.of() : usersMapper.selectListByQuery(
-                        QueryWrapper.create().select(SYSTEM_USERS.ID, SYSTEM_USERS.USERNAME, SYSTEM_USERS.REAL_NAME)
-                                .where(SYSTEM_USERS.ID.in(rowIds)))
-                .stream().collect(Collectors.toMap(SystemUsers::getId, Function.identity()));
-        long sampledAt = page.sampledAt();
-        List<OnlineUserVO> records = page.records().stream()
-                .map(record -> toOnlineUser(record, users.get(record.userId()), sampledAt)).toList();
-        return PageResult.of(records, page.total());
+        String ip = CharSequenceUtil.trimToNull(queryDTO.getLoginIp());
+        var query = queryDTO.getAdvancedQuery();
+        boolean filtered = query != null && ((query.groups() != null && !query.groups().isEmpty())
+                || (query.sorting() != null && !query.sorting().isEmpty()));
+        List<Terminal> terminals = accountIds == null
+                ? sessionManager.listAllTerminals(MAX_SAMPLED_SESSIONS)
+                : sessionManager.listTerminals(new ArrayList<>(accountIds));
+        if (ip != null) {
+            terminals = terminals.stream().filter(t -> ip.equals(t.clientIp())).toList();
+        }
+        long sampledAt = System.currentTimeMillis();
+        List<OnlineUserVO> rows = toRows(terminals, sampledAt);
+        if (filtered) {
+            var filter = OnlineSessionFilter.compile(query);
+            rows = rows.stream().filter(filter.matches()).sorted(filter.order()).toList();
+        }
+        int start = Math.min(offset, rows.size());
+        return PageResult.of(new ArrayList<>(rows.subList(start, Math.min(start + pageSize, rows.size()))), (long) rows.size());
+    }
+
+    private List<OnlineUserVO> toRows(List<Terminal> terminals, long sampledAt) {
+        if (terminals.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> rowIds = terminals.stream().map(Terminal::userId).collect(Collectors.toSet());
+        Map<Long, SystemUsers> users = systemUsersRepository.listIdentities(rowIds).stream()
+                .collect(Collectors.toMap(SystemUsers::getId, Function.identity()));
+        return terminals.stream().map(t -> toOnlineUser(t, users.get(t.userId()), sampledAt)).toList();
     }
 
     @Override
     public OnlineUserStatsVO getStats() {
-        var stats = sessionManager.getStats();
+        List<Terminal> terminals = sessionManager.listAllTerminals(MAX_SAMPLED_SESSIONS);
         return OnlineUserStatsVO.builder()
-                .onlineUserCount(stats.onlineUserCount())
-                .onlineTerminalCount(stats.onlineTerminalCount())
-                .sampledAt(localTime(stats.sampledAt()))
+                .onlineUserCount(terminals.stream().map(Terminal::userId).distinct().count())
+                .onlineTerminalCount((long) terminals.size())
+                .sampledAt(localTime(System.currentTimeMillis()))
                 .build();
     }
 
     @Override
     public Boolean revokeSession(String sessionId) {
-        return sessionManager.revokeSession(sessionId);
+        return revocationCoordinator.revokeSession(sessionId);
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Boolean revokeAll(Long userId) {
-        // 与凭证签发使用同一持久化屏障；提交后的广播/资源回收失败不能恢复旧资格。
-        accountSecurityService.advanceVersion(userId);
-        return true;
+        return revocationCoordinator.revokeAccount(userId);
     }
 
     private Set<Long> resolveFilterAccounts(OnlineUserQueryDTO query) {
@@ -104,44 +118,40 @@ public class SystemOnlineUserServiceImpl implements SystemOnlineUserService {
         if (username == null && realName == null) {
             return null;
         }
-        List<SystemUsers> users = usersMapper.selectListByQuery(QueryWrapper.create()
-                .select(SYSTEM_USERS.ID)
-                .where(SYSTEM_USERS.USERNAME.like(username).when(username != null))
-                .and(SYSTEM_USERS.REAL_NAME.like(realName).when(realName != null))
-                .limit(MAX_FILTER_ACCOUNTS + 1));
+        List<SystemUsers> users = systemUsersRepository.listIdsByUsernameAndRealName(
+                username, realName, MAX_FILTER_ACCOUNTS + 1);
         if (users.size() > MAX_FILTER_ACCOUNTS) {
             throw new BusinessException("匹配账号超过500个，请缩小用户名或真实姓名查询范围");
         }
         return users.stream().map(SystemUsers::getId).collect(Collectors.toSet());
     }
 
-    private OnlineUserVO toOnlineUser(SessionRecord record, SystemUsers user, long sampledAt) {
-        var metadata = record.metadata();
-        String ip = metadata == null ? null : metadata.clientIp();
+    private OnlineUserVO toOnlineUser(Terminal terminal, SystemUsers user, long sampledAt) {
+        String ip = terminal.clientIp();
         String browser = null;
         String os = null;
-        if (metadata != null && CharSequenceUtil.isNotBlank(metadata.userAgent())) {
+        if (CharSequenceUtil.isNotBlank(terminal.userAgent())) {
             try {
-                var agent = UserAgentUtil.parse(metadata.userAgent());
+                var agent = UserAgentUtil.parse(terminal.userAgent());
                 browser = agent.getBrowser().getName() + " " + agent.getVersion();
                 os = agent.getOs().getName();
             } catch (Exception exception) {
                 log.debug("解析在线终端 User-Agent 失败: {}", exception.getClass().getSimpleName());
             }
         }
-        long duration = Math.max(0L, (sampledAt - record.createdAt()) / 1000L);
+        long duration = Math.max(0L, (sampledAt - terminal.loginTime()) / 1000L);
         return OnlineUserVO.builder()
-                .sessionId(record.sessionId()).userId(record.userId())
-                .username(user != null ? user.getUsername() : metadata == null ? null : metadata.username())
-                .realName(user != null ? user.getRealName() : metadata == null ? null : metadata.realName())
-                .deviceId(metadata == null ? null : metadata.deviceId())
+                .sessionId(terminal.sessionId()).userId(terminal.userId())
+                .username(user != null ? user.getUsername() : terminal.username())
+                .realName(user != null ? user.getRealName() : terminal.realName())
+                .deviceId(terminal.deviceId())
                 .loginIp(ip)
                 .loginLocation(CharSequenceUtil.isBlank(ip) ? null
                         : Set.of("127.0.0.1", "localhost", "0:0:0:0:0:0:0:1", "::1").contains(ip)
                         ? "本地" : "未知位置")
                 .browser(browser).os(os)
-                .loginTime(localTime(record.createdAt())).lastSeenAt(localTime(record.lastSeenAt()))
-                .expiresAt(localTime(record.expiresAt())).refreshExpiresAt(localTime(record.refreshExpiresAt()))
+                .loginTime(localTime(terminal.loginTime())).lastSeenAt(localTime(terminal.lastActiveTime()))
+                .expiresAt(localTime(terminal.expiresAt())).refreshExpiresAt(localTime(terminal.refreshExpiresAt()))
                 .duration(duration).durationFormatted(formatDuration(duration)).build();
     }
 

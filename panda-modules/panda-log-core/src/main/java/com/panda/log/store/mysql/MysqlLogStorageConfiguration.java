@@ -1,9 +1,9 @@
 package com.panda.log.store.mysql;
 
-import com.panda.log.mapper.monitor.SystemApiLogMapper;
-import com.panda.log.mapper.monitor.SystemLoginLogMapper;
-import com.panda.log.store.mysql.audit.AuditLogMapper;
 import com.panda.log.store.mysql.audit.MysqlAuditLogStore;
+import com.panda.log.store.mysql.mapper.AuditLogMapper;
+import com.panda.log.store.mysql.mapper.SystemApiLogMapper;
+import com.panda.log.store.mysql.mapper.SystemLoginLogMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;

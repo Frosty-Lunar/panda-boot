@@ -4,17 +4,15 @@ import com.panda.common.entity.PageResult;
 import com.panda.system.domain.dto.role.AddSystemRoleDTO;
 import com.panda.system.domain.dto.role.QuerySystemRoleDTO;
 import com.panda.system.domain.dto.role.UpdateSystemRoleDTO;
-import com.panda.system.domain.entity.SystemRole;
 import com.panda.system.domain.vo.role.FindSystemRoleVO;
 import com.panda.system.domain.vo.role.GetAllSystemRoleVO;
 import com.panda.system.domain.vo.role.QuerySystemRoleVO;
 import com.panda.system.domain.vo.role.SystemRoleVO;
-import com.mybatisflex.core.service.IService;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
 
-public interface SystemRoleService extends IService<SystemRole> {
+public interface SystemRoleService {
     List<SystemRoleVO> getSystemRolesByUserId(Long userId);
 
     boolean hasEnabledRole(Long userId);

@@ -61,7 +61,7 @@ class SaTokenConfigureTest {
         List<String> checks = new ArrayList<>();
         when(manager.requireActive("access-token")).thenAnswer(invocation -> {
             checks.add("session");
-            return new SystemSessionManager.SessionIdentity("42.session", 42L, 3L);
+            return new SystemSessionManager.SessionIdentity("42.session", 42L);
         });
 
         try (var system = mockStatic(StpSystem.class)) {
@@ -137,7 +137,7 @@ class SaTokenConfigureTest {
         SystemSessionManager manager = mock(SystemSessionManager.class);
         SaTokenConfigure configure = withSessionManager(manager);
         when(manager.requireActive("access-token"))
-                .thenReturn(new SystemSessionManager.SessionIdentity("42.session", 42L, 3L));
+                .thenReturn(new SystemSessionManager.SessionIdentity("42.session", 42L));
 
         try (var system = mockStatic(StpSystem.class)) {
             system.when(StpSystem::getTokenValue).thenReturn("access-token");

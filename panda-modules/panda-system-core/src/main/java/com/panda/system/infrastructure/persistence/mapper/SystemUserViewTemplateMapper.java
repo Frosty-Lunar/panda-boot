@@ -2,20 +2,20 @@ package com.panda.system.infrastructure.persistence.mapper;
 
 import com.mybatisflex.core.BaseMapper;
 import com.mybatisflex.core.query.QueryWrapper;
-import com.panda.system.domain.entity.SystemUserViewTemplate;
+import com.panda.system.infrastructure.persistence.dataobject.SystemUserViewTemplateDO;
 import org.apache.ibatis.annotations.Mapper;
 
-import static com.panda.system.domain.entity.table.SystemUserViewTemplateTableDef.SYSTEM_USER_VIEW_TEMPLATE;
+import static com.panda.system.infrastructure.persistence.dataobject.table.SystemUserViewTemplateDOTableDef.SYSTEM_USER_VIEW_TEMPLATE_DO;
 
 @Mapper
-public interface SystemUserViewTemplateMapper extends BaseMapper<SystemUserViewTemplate> {
-    default SystemUserViewTemplate findByUserAndPage(Long userId, String pageKey) {
+public interface SystemUserViewTemplateMapper extends BaseMapper<SystemUserViewTemplateDO> {
+    default SystemUserViewTemplateDO findByUserAndPage(Long userId, String pageKey) {
         if (userId == null || pageKey == null) {
             return null;
         }
         return selectOneByQuery(QueryWrapper.create()
-                .where(SYSTEM_USER_VIEW_TEMPLATE.USER_ID.eq(userId))
-                .and(SYSTEM_USER_VIEW_TEMPLATE.PAGE_KEY.eq(pageKey)));
+                .where(SYSTEM_USER_VIEW_TEMPLATE_DO.USER_ID.eq(userId))
+                .and(SYSTEM_USER_VIEW_TEMPLATE_DO.PAGE_KEY.eq(pageKey)));
     }
 
     default int deleteByUserAndPage(Long userId, String pageKey) {
@@ -23,7 +23,7 @@ public interface SystemUserViewTemplateMapper extends BaseMapper<SystemUserViewT
             return 0;
         }
         return deleteByQuery(QueryWrapper.create()
-                .where(SYSTEM_USER_VIEW_TEMPLATE.USER_ID.eq(userId))
-                .and(SYSTEM_USER_VIEW_TEMPLATE.PAGE_KEY.eq(pageKey)));
+                .where(SYSTEM_USER_VIEW_TEMPLATE_DO.USER_ID.eq(userId))
+                .and(SYSTEM_USER_VIEW_TEMPLATE_DO.PAGE_KEY.eq(pageKey)));
     }
 }

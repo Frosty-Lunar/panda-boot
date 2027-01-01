@@ -2,7 +2,6 @@ package com.panda.system.domain.vo.user;
 
 import cn.idev.excel.annotation.ExcelIgnore;
 import cn.idev.excel.annotation.ExcelProperty;
-import com.mybatisflex.annotation.RelationOneToOne;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -64,7 +63,6 @@ public class ExportSystemUserVO implements Serializable {
     private Long creator;
 
     @Schema(description = "创建人")
-    @RelationOneToOne(selfField = "creator", targetField = "id", targetTable = "system_users", valueField = "realName")
     @ExcelProperty("创建人")
     private String creatorName;
 

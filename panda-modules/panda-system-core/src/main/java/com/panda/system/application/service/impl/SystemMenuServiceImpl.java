@@ -8,16 +8,16 @@ import com.panda.system.application.service.cache.SystemBusinessCacheTypes;
 import com.panda.common.constant.CommonStatusEnum;
 import com.panda.common.constant.MenuTypeEnum;
 import com.panda.common.holder.GlobalUserHolder;
-import com.panda.system.domain.convert.SystemMenuConvert;
+import com.panda.system.application.assembler.SystemMenuAssembler;
 import com.panda.system.domain.dto.menu.AddSystemMenuDTO;
 import com.panda.system.domain.dto.menu.QuerySystemMenuDTO;
 import com.panda.system.domain.dto.menu.UpdateSystemMenuDTO;
 import com.panda.system.domain.entity.SystemMenu;
+import com.panda.system.domain.repository.SystemMenuRepository;
 import com.panda.system.domain.vo.menu.FindSystemMenuVO;
 import com.panda.system.domain.vo.menu.GetSystemMenuTreeVO;
 import com.panda.system.domain.vo.menu.QuerySystemMenuVO;
 import com.panda.system.domain.vo.role.SystemRoleVO;
-import com.panda.system.infrastructure.persistence.mapper.SystemMenuMapper;
 import com.panda.system.application.service.SystemMenuService;
 import com.panda.system.application.service.SystemCacheService;
 import com.panda.system.application.service.SystemRoleMenuService;
@@ -25,8 +25,6 @@ import com.panda.system.application.service.SystemRoleService;
 import com.panda.system.application.service.SystemCacheInvalidationService;
 import com.panda.common.util.ThrowUtil;
 import com.panda.common.util.UrlValidationUtils;
-import com.mybatisflex.core.query.QueryWrapper;
-import com.mybatisflex.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -44,18 +42,18 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.panda.common.constant.CommonConstant.ID_ROOT;
-import static com.panda.system.domain.entity.table.SystemMenuTableDef.SYSTEM_MENU;
 import static com.panda.common.util.CollectionUtils.convertMap;
 import static com.panda.common.util.CollectionUtils.filterList;
 
 @Service
 @Slf4j
 @RequiredArgsConstructor
-public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemMenu> implements SystemMenuService {
+public class SystemMenuServiceImpl implements SystemMenuService {
     private final SystemRoleMenuService systemRoleMenuService;
     private final SystemRoleService systemRoleService;
     private final SystemCacheService systemCacheService;
     private final SystemCacheInvalidationService systemCacheInvalidationService;
+    private final SystemMenuRepository systemMenuRepository;
 
     @Override
     public List<GetSystemMenuTreeVO> getSystemMenuTree() {
@@ -80,14 +78,7 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
     }
 
     private List<QuerySystemMenuVO> directQueryMenu(QuerySystemMenuDTO dto) {
-        var queryWrapper = QueryWrapper.create()
-                .select(SYSTEM_MENU.ALL_COLUMNS)
-                .from(SYSTEM_MENU)
-                .where(SYSTEM_MENU.NAME.like(dto.getName()).when(StrUtil.isNotEmpty(dto.getName())))
-                .where(SYSTEM_MENU.STATUS.eq(dto.getStatus()).when(ObjUtil.isNotEmpty(dto.getStatus())))
-                .orderBy(SYSTEM_MENU.PARENT_ID, true)
-                .orderBy(SYSTEM_MENU.SORT, true);
-        return SystemMenuConvert.INSTANCE.toQueryVOList(list(queryWrapper));
+        return SystemMenuAssembler.INSTANCE.toQueryVOList(systemMenuRepository.listByQuery(dto));
     }
 
     private String buildMenuQueryCacheKey(QuerySystemMenuDTO dto) {
@@ -101,9 +92,9 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
         validateMenu(addSystemMenuDTO.getParentId(), null, addSystemMenuDTO.getType(), addSystemMenuDTO.getPath(), addSystemMenuDTO.getPermission(), addSystemMenuDTO.getRedirect(), addSystemMenuDTO.getActivePath(), addSystemMenuDTO.getLink(), addSystemMenuDTO.getIframeSrc());
         validateMenuName(addSystemMenuDTO.getName(), null);
         validateComponentName(addSystemMenuDTO.getComponentName(), null);
-        SystemMenu systemMenu = SystemMenuConvert.INSTANCE.toEntity(addSystemMenuDTO);
+        SystemMenu systemMenu = SystemMenuAssembler.INSTANCE.toEntity(addSystemMenuDTO);
         initMenuProperty(systemMenu);
-        boolean result = save(systemMenu);
+        boolean result = systemMenuRepository.save(systemMenu);
         if (result) {
             systemCacheInvalidationService.invalidateMenuCreated();
         }
@@ -113,13 +104,13 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Boolean updateSystemMenu(UpdateSystemMenuDTO updateSystemMenuDTO) {
-        ThrowUtil.throwIf(!exists(SYSTEM_MENU.ID.eq(updateSystemMenuDTO.getId())), "菜单不存在，无法编辑！");
+        ThrowUtil.throwIf(!systemMenuRepository.existsById(updateSystemMenuDTO.getId()), "菜单不存在，无法编辑！");
         validateMenu(updateSystemMenuDTO.getParentId(), updateSystemMenuDTO.getId(), updateSystemMenuDTO.getType(), updateSystemMenuDTO.getPath(), updateSystemMenuDTO.getPermission(), updateSystemMenuDTO.getRedirect(), updateSystemMenuDTO.getActivePath(), updateSystemMenuDTO.getLink(), updateSystemMenuDTO.getIframeSrc());
         validateMenuName(updateSystemMenuDTO.getName(), updateSystemMenuDTO.getId());
         validateComponentName(updateSystemMenuDTO.getComponentName(), updateSystemMenuDTO.getId());
-        SystemMenu systemMenu = SystemMenuConvert.INSTANCE.toEntity(updateSystemMenuDTO);
+        SystemMenu systemMenu = SystemMenuAssembler.INSTANCE.toEntity(updateSystemMenuDTO);
         initMenuProperty(systemMenu);
-        boolean result = updateById(systemMenu);
+        boolean result = systemMenuRepository.update(systemMenu);
         if (result) {
             systemCacheInvalidationService.invalidateMenuUpdated(updateSystemMenuDTO.getId());
         }
@@ -129,9 +120,9 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Boolean deleteSystemMenu(Long id) {
-        ThrowUtil.throwIf(exists(SYSTEM_MENU.PARENT_ID.eq(id)), "该菜单下有子节点，请先删除子节点！");
-        ThrowUtil.throwIf(!exists(SYSTEM_MENU.ID.eq(id)), "该菜单不存在！");
-        boolean result = removeById(id);
+        ThrowUtil.throwIf(systemMenuRepository.existsByParentId(id), "该菜单下有子节点，请先删除子节点！");
+        ThrowUtil.throwIf(!systemMenuRepository.existsById(id), "该菜单不存在！");
+        boolean result = systemMenuRepository.removeById(id);
         if (result) {
             systemRoleMenuService.deleteByMenuId(id);
             systemCacheInvalidationService.invalidateMenuDeleted(id);
@@ -142,7 +133,7 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
     @Override
     public FindSystemMenuVO findSystemMenu(Long id) {
         return systemCacheService.getOrLoad(SystemBusinessCacheTypes.MENU_INFO, String.valueOf(id),
-                () -> SystemMenuConvert.INSTANCE.toFindVO(getById(id)),
+                () -> SystemMenuAssembler.INSTANCE.toFindVO(systemMenuRepository.findById(id)),
                 CacheConstant.CACHE_TTL_LONG
         );
     }
@@ -159,7 +150,7 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
         if (CollUtil.isEmpty(menuIds)) {
             return Collections.emptyList();
         }
-        List<SystemMenu> systemMenus = appendParentMenus(listByIds(menuIds));
+        List<SystemMenu> systemMenus = appendParentMenus(systemMenuRepository.findByIds(menuIds));
         return filterDisableMenus(systemMenus);
     }
 
@@ -173,7 +164,7 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
         Set<Long> pendingParentIds = collectMissingParentIds(menuMap.values(), menuMap, queriedParentIds);
         while (CollUtil.isNotEmpty(pendingParentIds)) {
             queriedParentIds.addAll(pendingParentIds);
-            List<SystemMenu> parentMenus = list(QueryWrapper.create().where(SYSTEM_MENU.ID.in(pendingParentIds)));
+            List<SystemMenu> parentMenus = systemMenuRepository.findByIds(pendingParentIds);
             if (CollUtil.isEmpty(parentMenus)) {
                 break;
             }
@@ -293,7 +284,7 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
             return;
         }
         ThrowUtil.throwIf(Objects.equals(parentId, currentId), "父菜单不能选择自己！");
-        SystemMenu systemMenu = getById(parentId);
+        SystemMenu systemMenu = systemMenuRepository.findById(parentId);
         ThrowUtil.throwIfEmpty(systemMenu, "父菜单不存在！");
         ThrowUtil.throwIf(!MenuTypeEnum.DIR.getType().equals(systemMenu.getType())
                 && !MenuTypeEnum.MENU.getType().equals(systemMenu.getType()), "父菜单必须是目录或菜单！");
@@ -306,7 +297,7 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
         Long currentParentId = parentId;
         while (currentParentId != null && !ID_ROOT.equals(currentParentId)) {
             ThrowUtil.throwIf(Objects.equals(currentId, currentParentId), "父菜单不能选择当前节点或其子节点！");
-            SystemMenu parent = getById(currentParentId);
+            SystemMenu parent = systemMenuRepository.findById(currentParentId);
             if (parent == null) {
                 return;
             }
@@ -349,14 +340,14 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
         if (StrUtil.isEmpty(menuName)) {
             return;
         }
-        ThrowUtil.throwIf(exists(SYSTEM_MENU.NAME.eq(menuName).and(SYSTEM_MENU.ID.ne(id))), "已经存在该名字的菜单！");
+        ThrowUtil.throwIf(systemMenuRepository.existsByName(menuName, id), "已经存在该名字的菜单！");
     }
 
     private void validateComponentName(String componentName, Long id) {
         if (StrUtil.isEmpty(componentName)) {
             return;
         }
-        ThrowUtil.throwIf(exists(SYSTEM_MENU.COMPONENT_NAME.eq(componentName).and(SYSTEM_MENU.ID.ne(id))), "已经存在该组件名的菜单！");
+        ThrowUtil.throwIf(systemMenuRepository.existsByComponentName(componentName, id), "已经存在该组件名的菜单！");
     }
 
     private List<SystemMenu> filterDisableMenus(List<SystemMenu> systemMenus) {
@@ -403,7 +394,7 @@ public class SystemMenuServiceImpl extends ServiceImpl<SystemMenuMapper, SystemM
         routeMenus.removeIf(menu -> MenuTypeEnum.BUTTON.getType().equals(menu.getType()));
         routeMenus.sort(Comparator.comparing(SystemMenu::getSort));
         Map<Long, GetSystemMenuTreeVO> treeNodeMap = new LinkedHashMap<>();
-        routeMenus.forEach(menu -> treeNodeMap.put(menu.getId(), SystemMenuConvert.INSTANCE.toTreeVO(menu)));
+        routeMenus.forEach(menu -> treeNodeMap.put(menu.getId(), SystemMenuAssembler.INSTANCE.toTreeVO(menu)));
         treeNodeMap.values().stream()
                 .filter(node -> !Objects.equals(node.getParentId(), ID_ROOT))
                 .forEach(childNode -> {

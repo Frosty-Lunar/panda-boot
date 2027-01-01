@@ -1,8 +1,9 @@
 package com.panda.job.application.scheduling;
 
-import com.panda.job.domain.entity.SystemJob;
-import com.panda.job.framework.CronSupport;
 import com.panda.job.application.service.SystemJobService;
+import com.panda.job.domain.entity.SystemJob;
+import com.panda.job.domain.repository.SystemJobRepository;
+import com.panda.job.framework.CronSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,7 @@ import java.util.Optional;
 public class SystemJobRunner implements ScheduledJobRunner {
 
     private final SystemJobService systemJobService;
+    private final SystemJobRepository systemJobRepository;
 
     @Override
     public void runScheduled(Long jobId) {
@@ -32,7 +34,7 @@ public class SystemJobRunner implements ScheduledJobRunner {
 
     @Override
     public Optional<Instant> nextExecutionTime(Long jobId) {
-        SystemJob job = systemJobService.getById(jobId);
+        SystemJob job = systemJobRepository.findById(jobId);
         if (job == null || !Objects.equals(job.getStatus(), SystemJobService.STATUS_ENABLED)) {
             return Optional.empty();
         }

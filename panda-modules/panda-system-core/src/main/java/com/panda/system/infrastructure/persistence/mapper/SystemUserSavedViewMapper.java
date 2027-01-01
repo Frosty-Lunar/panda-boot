@@ -1,5 +1,6 @@
 package com.panda.system.infrastructure.persistence.mapper;
 
+import com.panda.system.domain.repository.SystemUserSavedViewRepository.Row;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -11,8 +12,6 @@ import java.util.List;
 
 @Mapper
 public interface SystemUserSavedViewMapper {
-    record Row(String id, String name, boolean isDefault, int version, String snapshot) {}
-
     // Serialize writes for a user, including when there is no previous default to lock.
     @Select("SELECT id FROM system_users WHERE id = #{userId} FOR UPDATE")
     Long lockOwner(@Param("userId") long userId);

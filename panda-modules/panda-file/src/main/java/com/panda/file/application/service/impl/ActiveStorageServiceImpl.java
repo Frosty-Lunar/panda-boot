@@ -2,7 +2,7 @@ package com.panda.file.application.service.impl;
 
 import com.panda.common.exception.BusinessException;
 import com.panda.file.domain.entity.SystemOssConfig;
-import com.panda.file.mapper.SystemOssConfigMapper;
+import com.panda.file.domain.repository.SystemOssConfigRepository;
 import com.panda.file.application.service.ActiveStorageService;
 import com.panda.file.application.service.SystemOssConfigService;
 import com.panda.file.application.storage.ObjectStorageConfigAccessor;
@@ -27,14 +27,14 @@ public class ActiveStorageServiceImpl implements ActiveStorageService {
 
     private static final int MAX_SWITCH_ATTEMPTS = 3;
 
-    private final SystemOssConfigMapper systemOssConfigMapper;
+    private final SystemOssConfigRepository systemOssConfigRepository;
     private final ObjectStorageConfigAccessor configAccessor;
     private final StorageProviderRegistry providerRegistry;
     private final PlatformTransactionManager transactionManager;
 
     @Override
     public Optional<Long> findActiveStorageId() {
-        SystemOssConfig active = systemOssConfigMapper.selectActive();
+        SystemOssConfig active = systemOssConfigRepository.findActive();
         return active == null ? Optional.empty() : Optional.of(active.getId());
     }
 
@@ -78,10 +78,10 @@ public class ActiveStorageServiceImpl implements ActiveStorageService {
     private void switchInTransaction(ObjectStorageRuntimeConfig probed) {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         transaction.executeWithoutResult(status -> {
-            SystemOssConfig current = systemOssConfigMapper.selectActiveForUpdate();
+            SystemOssConfig current = systemOssConfigRepository.findActiveForUpdate();
             SystemOssConfig target = current != null && Objects.equals(current.getId(), probed.getId())
                     ? current
-                    : systemOssConfigMapper.selectByIdForUpdate(probed.getId());
+                    : systemOssConfigRepository.findByIdForUpdate(probed.getId());
             ThrowUtil.requireNonNull(target, "存储配置不存在！");
             ThrowUtil.throwIf(!SystemOssConfigService.STATUS_ENABLED.equals(target.getStatus()), "存储配置未启用！");
             ThrowUtil.throwIf(!sameCriticalConfiguration(probed, target),
@@ -90,9 +90,9 @@ public class ActiveStorageServiceImpl implements ActiveStorageService {
                 return;
             }
             if (current != null) {
-                systemOssConfigMapper.updateActive(current.getId(), false);
+                systemOssConfigRepository.updateActive(current.getId(), false);
             }
-            if (systemOssConfigMapper.updateActive(target.getId(), true) != 1) {
+            if (systemOssConfigRepository.updateActive(target.getId(), true) != 1) {
                 throw new BusinessException("切换活动存储失败！");
             }
         });

@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 class MonitorTopicAuthorizerTest {
 
     private final MonitorTopicAuthorizer authorizer = new MonitorTopicAuthorizer();
-    private final SessionIdentity identity = new SessionIdentity("1001." + "a".repeat(32), 1001L, 4L);
+    private final SessionIdentity identity = new SessionIdentity("1001." + "a".repeat(32), 1001L);
 
     @Test
     void checksSystemPermissionForValidatedIdentityWithoutResolvingSaTokenMapping() {

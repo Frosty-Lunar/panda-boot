@@ -1,6 +1,7 @@
 package com.panda.job.application.dto;
 
 import com.panda.common.entity.PageParam;
+import com.panda.common.query.AdvancedQuery;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -43,7 +44,11 @@ public class QuerySystemJobLogDTO extends PageParam {
 
     @Schema(description = "开始时间终点")
     private LocalDateTime startTimeEnd;
-@AssertTrue(message = "开始时间范围不合法")
+
+    @Schema(description = "高级查询条件")
+    private AdvancedQuery advancedQuery;
+
+    @AssertTrue(message = "开始时间范围不合法")
     public boolean isStartTimeRangeValid() {
         return startTimeBegin == null || startTimeEnd == null || !startTimeBegin.isAfter(startTimeEnd);
     }

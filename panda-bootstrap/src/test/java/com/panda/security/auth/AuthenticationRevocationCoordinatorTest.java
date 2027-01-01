@@ -1,9 +1,5 @@
 package com.panda.security.auth;
 
-import com.panda.security.auth.SystemSessionRevokedEvent;
-import com.panda.security.auth.SystemAccountAuthenticationChangedEvent;
-import com.panda.security.auth.AuthenticationRevocationCoordinator;
-import com.panda.security.auth.AuthenticatedConnectionRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,25 +7,17 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.event.TransactionalEventListenerFactory;
-import org.springframework.transaction.support.AbstractPlatformTransactionManager;
-import org.springframework.transaction.support.DefaultTransactionStatus;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,7 +25,9 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class AuthenticationRevocationCoordinatorTest {
 
-    private static final String SID = "1001." + "a".repeat(32);
+    private static final String SESSION_ID = "1001." + "a".repeat(32);
+
+    @Mock private SystemSessionManager sessions;
     @Mock private StringRedisTemplate stringRedisTemplate;
     @Mock private ObjectProvider<AuthenticatedConnectionRegistry> connectionRegistries;
     @Mock private AuthenticatedConnectionRegistry firstRegistry;
@@ -46,74 +36,84 @@ class AuthenticationRevocationCoordinatorTest {
 
     @BeforeEach
     void setUp() {
-        coordinator = new AuthenticationRevocationCoordinator(stringRedisTemplate, connectionRegistries,
+        coordinator = new AuthenticationRevocationCoordinator(sessions, stringRedisTemplate, connectionRegistries,
                 new MockEnvironment().withProperty("spring.application.name", "panda"));
     }
 
     @Test
-    void localRevocationClosesStableSidAndPublishesOnlySidNotRawToken() {
+    void localRevocationClosesAndPublishesOnlyThePublicSessionId() {
         configureConnectionRegistries();
-        coordinator.publishSessionRevoked(SID);
-        verify(firstRegistry).closeBySessionId(SID);
-        verify(secondRegistry).closeBySessionId(SID);
+        when(sessions.revokeSession(SESSION_ID)).thenReturn(true);
+        coordinator.revokeSession(SESSION_ID);
+        verify(firstRegistry).closeBySessionId(SESSION_ID);
+        verify(secondRegistry).closeBySessionId(SESSION_ID);
         ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
         verify(stringRedisTemplate).convertAndSend(eq(coordinator.getRevocationChannel()), payload.capture());
-        assertEquals("S|" + SID, payload.getValue());
-        assertFalse(payload.getValue().contains("access-token"));
+        assertEquals("S|" + SESSION_ID, payload.getValue());
     }
 
     @Test
-    void remoteSessionMessageClosesWithoutRepublishingOrRevokingAuthorityAgain() {
+    void localAccountInvalidationClosesByUserIdAndPublishes() {
         configureConnectionRegistries();
-        coordinator.handleMessage("S|" + SID);
-        verify(firstRegistry).closeBySessionId(SID);
-        verify(secondRegistry).closeBySessionId(SID);
+        when(sessions.revokeAll(1001L)).thenReturn(true);
+        coordinator.revokeAccount(1001L);
+        verify(firstRegistry).closeByUserId(1001L);
+        verify(secondRegistry).closeByUserId(1001L);
+        verify(stringRedisTemplate).convertAndSend(coordinator.getRevocationChannel(), "A|1001");
+    }
+
+    @Test
+    void remoteSessionMessageClosesWithoutRepublishing() {
+        configureConnectionRegistries();
+        coordinator.handleMessage("S|" + SESSION_ID);
+        verify(firstRegistry).closeBySessionId(SESSION_ID);
+        verify(secondRegistry).closeBySessionId(SESSION_ID);
         verifyNoInteractions(stringRedisTemplate);
     }
 
     @Test
-    void remoteAccountVersionClosesOnlyBindingsBeforeThePublishedVersion() {
+    void remoteAccountMessageClosesByUserId() {
         configureConnectionRegistries();
-        coordinator.handleMessage("A|1001|5");
-        verify(firstRegistry).closeByAccountVersion(1001L, 5L);
-        verify(secondRegistry).closeByAccountVersion(1001L, 5L);
+        coordinator.handleMessage("A|1001");
+        verify(firstRegistry).closeByUserId(1001L);
+        verify(secondRegistry).closeByUserId(1001L);
         verifyNoInteractions(stringRedisTemplate);
     }
 
     @Test
-    void malformedOldFingerprintOrSecretPayloadCannotCloseConnections() {
+    void malformedPayloadCannotCloseConnections() {
         coordinator.handleMessage(null);
-        coordinator.handleMessage("system." + "a".repeat(64));
         coordinator.handleMessage("S|access-token");
         coordinator.handleMessage("S|1001." + "a".repeat(31));
-        coordinator.handleMessage("S|9223372036854775808." + "a".repeat(32));
         coordinator.handleMessage("A|1001|-1");
-        coordinator.handleMessage("A|0|5");
-        coordinator.handleMessage("A|1001|9223372036854775808");
+        coordinator.handleMessage("A|0");
         coordinator.handleMessage("A|1001|5|extra");
         coordinator.handleMessage("x".repeat(257));
-        coordinator.publishSessionRevoked("access-token");
-        coordinator.publishAccountVersionChanged(0L, 5L);
-        verifyNoInteractions(connectionRegistries, firstRegistry, secondRegistry, stringRedisTemplate);
+        coordinator.revokeSession("access-token");
+        coordinator.revokeSession(null);
+        coordinator.revokeAccount(0L);
+        verifyNoInteractions(sessions, connectionRegistries, firstRegistry, secondRegistry, stringRedisTemplate);
     }
 
     @Test
-    void redisPubSubFailureNeverPreventsLocalClosingOrEscapesDomainEvent() {
+    void redisPubSubFailureNeverPreventsLocalClosing() {
         configureConnectionRegistries();
         doThrow(new IllegalStateException("Redis unavailable")).when(stringRedisTemplate)
                 .convertAndSend(anyString(), anyString());
-        coordinator.onSessionRevoked(new SystemSessionRevokedEvent(SID));
-        verify(firstRegistry).closeBySessionId(SID);
-        verify(secondRegistry).closeBySessionId(SID);
+        when(sessions.revokeSession(SESSION_ID)).thenReturn(true);
+        coordinator.revokeSession(SESSION_ID);
+        verify(firstRegistry).closeBySessionId(SESSION_ID);
+        verify(secondRegistry).closeBySessionId(SESSION_ID);
     }
 
     @Test
     void oneBrokenRegistryDoesNotPreventOtherRegistriesOrBroadcast() {
         configureConnectionRegistries();
-        doThrow(new IllegalStateException("transport failure")).when(firstRegistry).closeBySessionId(SID);
-        coordinator.publishSessionRevoked(SID);
-        verify(secondRegistry).closeBySessionId(SID);
-        verify(stringRedisTemplate).convertAndSend(coordinator.getRevocationChannel(), "S|" + SID);
+        when(sessions.revokeSession(SESSION_ID)).thenReturn(true);
+        doThrow(new IllegalStateException("transport failure")).when(firstRegistry).closeBySessionId(SESSION_ID);
+        coordinator.revokeSession(SESSION_ID);
+        verify(secondRegistry).closeBySessionId(SESSION_ID);
+        verify(stringRedisTemplate).convertAndSend(coordinator.getRevocationChannel(), "S|" + SESSION_ID);
     }
 
     @Test
@@ -138,63 +138,12 @@ class AuthenticationRevocationCoordinatorTest {
                 .withProperty("panda.auth.revocation.namespace", "unsafe namespace\n")));
     }
 
-    @Test
-    void properSessionEventClosesImmediatelyWithoutManagerCoordinatorInjection() {
-        configureConnectionRegistries();
-        try (AnnotationConfigApplicationContext context = eventContext()) {
-            context.publishEvent(new SystemSessionRevokedEvent(SID));
-            verify(firstRegistry).closeBySessionId(SID);
-            verify(secondRegistry).closeBySessionId(SID);
-        }
-    }
-
-    @Test
-    void accountVersionEventIsPublishedOnlyAfterSuccessfulTransactionCommit() {
-        configureConnectionRegistries();
-        try (AnnotationConfigApplicationContext context = eventContext()) {
-            new TransactionTemplate(new TestTransactionManager()).executeWithoutResult(status -> {
-                context.publishEvent(new SystemAccountAuthenticationChangedEvent(1001L, 5L));
-                verifyNoInteractions(firstRegistry, secondRegistry, stringRedisTemplate);
-            });
-            verify(firstRegistry).closeByAccountVersion(1001L, 5L);
-            verify(secondRegistry).closeByAccountVersion(1001L, 5L);
-            verify(stringRedisTemplate).convertAndSend(coordinator.getRevocationChannel(), "A|1001|5");
-        }
-    }
-
-    @Test
-    void rollbackOrEventWithoutTransactionCannotCloseStillValidAccountConnections() {
-        try (AnnotationConfigApplicationContext context = eventContext()) {
-            new TransactionTemplate(new TestTransactionManager()).executeWithoutResult(status -> {
-                context.publishEvent(new SystemAccountAuthenticationChangedEvent(1001L, 5L));
-                status.setRollbackOnly();
-            });
-            context.publishEvent(new SystemAccountAuthenticationChangedEvent(1001L, 5L));
-            verifyNoInteractions(firstRegistry, secondRegistry, stringRedisTemplate, connectionRegistries);
-        }
-    }
-
     private String channel(MockEnvironment environment) {
-        return new AuthenticationRevocationCoordinator(stringRedisTemplate, connectionRegistries, environment)
+        return new AuthenticationRevocationCoordinator(sessions, stringRedisTemplate, connectionRegistries, environment)
                 .getRevocationChannel();
-    }
-
-    private AnnotationConfigApplicationContext eventContext() {
-        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
-        context.registerBean(TransactionalEventListenerFactory.class);
-        context.registerBean(AuthenticationRevocationCoordinator.class, () -> coordinator);
-        context.refresh();
-        return context;
     }
 
     private void configureConnectionRegistries() {
         when(connectionRegistries.orderedStream()).thenAnswer(invocation -> Stream.of(firstRegistry, secondRegistry));
-    }
-
-    private static final class TestTransactionManager extends AbstractPlatformTransactionManager {
-        @Override protected Object doGetTransaction() { return new Object(); }
-        @Override protected void doBegin(Object transaction, TransactionDefinition definition) {}
-        @Override protected void doCommit(DefaultTransactionStatus status) {}
-        @Override protected void doRollback(DefaultTransactionStatus status) {}
     }
 }

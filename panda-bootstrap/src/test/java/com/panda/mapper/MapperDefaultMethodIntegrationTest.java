@@ -1,10 +1,10 @@
 package com.panda.mapper;
 
-import com.panda.file.domain.entity.SystemOssConfig;
+import com.panda.file.infrastructure.persistence.dataobject.SystemOssConfigDO;
 import com.panda.system.domain.vo.dict.QueryAllSystemDictVO;
-import com.panda.log.mapper.monitor.SystemApiLogMapper;
+import com.panda.log.store.mysql.mapper.SystemApiLogMapper;
 import com.panda.system.infrastructure.persistence.mapper.SystemDictItemMapper;
-import com.panda.file.mapper.SystemOssConfigMapper;
+import com.panda.file.infrastructure.persistence.mapper.SystemOssConfigMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,7 +47,7 @@ class MapperDefaultMethodIntegrationTest {
 
     @Test
     void ossActiveConfigQueryExecutesThroughDefaultMethod() {
-        SystemOssConfig active = systemOssConfigMapper.selectActive();
+        SystemOssConfigDO active = systemOssConfigMapper.selectActive();
 
         if (active != null) {
             assertNotNull(active.getId());

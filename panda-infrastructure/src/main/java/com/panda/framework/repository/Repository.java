@@ -20,6 +20,10 @@ public interface Repository<E extends BaseEntity> {
 
     boolean removeByIds(Collection<Long> ids);
 
+    boolean saveBatch(Collection<E> entities);
+
+    boolean updateBatch(Collection<E> entities);
+
     E findById(Long id);
 
     List<E> findByIds(Collection<Long> ids);

@@ -24,8 +24,8 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 系统会话首帧认证、稳定 SID 绑定及长连接生命周期。
- * 所有业务帧（包括文本 ping）和出站帧均重新校验系统会话及数据库账号版本；
+ * 系统会话首帧认证、token 绑定及长连接生命周期。
+ * 所有业务帧（包括文本 ping）和出站帧均重新校验 Sa-Token 登录会话；
  * 定时校验覆盖无入站/无推送连接，PubSub 仅加速撤销，不是认证依据。
  */
 @Slf4j
@@ -122,7 +122,6 @@ public abstract class AuthenticatedWebSocketHandler extends TextWebSocketHandler
         });
     }
 
-    /** No positive cache: requireActive checks session/access expiry and authoritative account state. */
     protected final boolean validateAuthenticatedSession(String sessionId) {
         Connection connection = connections.get(sessionId);
         if (connection == null || connection.identity() == null) {
@@ -267,10 +266,10 @@ public abstract class AuthenticatedWebSocketHandler extends TextWebSocketHandler
     }
 
     @Override
-    public final void closeByAccountVersion(long userId, long authVersion) {
+    public final void closeByUserId(long userId) {
         connections.forEach((socketId, connection) -> {
             SessionIdentity identity = connection.identity();
-            if (identity != null && identity.userId() == userId && identity.authVersion() < authVersion) {
+            if (identity != null && identity.userId() == userId) {
                 closeInvalidAuthenticatedSession(connection.session());
             }
         });

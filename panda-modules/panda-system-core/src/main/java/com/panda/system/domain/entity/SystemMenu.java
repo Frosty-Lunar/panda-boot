@@ -2,7 +2,6 @@ package com.panda.system.domain.entity;
 
 
 import com.panda.framework.entity.BaseEntity;
-import com.mybatisflex.annotation.Table;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -18,7 +17,6 @@ import java.io.Serializable;
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
-@Table(value = "system_menu")
 public class SystemMenu extends BaseEntity implements Serializable {
     @Serial
     private static final long serialVersionUID = 5903076859595659769L;
