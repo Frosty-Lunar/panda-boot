@@ -5,14 +5,18 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Collections;
+import java.util.Set;
 
 @Schema(description = "管理后台 - 查询用户 DTO")
 @Data
@@ -49,6 +53,11 @@ public class AddSystemUserDTO implements Serializable {
 
     @Schema(description = "用户头像", example = "https://www.iocoder.cn/xxx.png")
     private String avatar;
+
+    @Schema(description = "角色编号列表", example = "[1, 2]")
+    @Size(max = 1000, message = "单次最多分配1000个角色")
+    @Builder.Default
+    private Set<@Positive(message = "角色编号必须为正整数") Long> roleIds = Collections.emptySet();
 
     @Schema(description = "密码", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotBlank(message = "密码不能为空")

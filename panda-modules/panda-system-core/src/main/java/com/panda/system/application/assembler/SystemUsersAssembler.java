@@ -48,6 +48,7 @@ public interface SystemUsersAssembler {
     @Mapping(target = "password", ignore = true)
     @Mapping(target = "remark", ignore = true)
     @Mapping(target = "avatar", ignore = true)
+    @Mapping(target = "roleIds", ignore = true)
     AddSystemUserDTO toAddDTO(UserImportTemplateVO source);
 
     List<SimpleSystemUserVO> toSimpleVOList(List<SystemUsers> source);

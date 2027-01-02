@@ -8,6 +8,7 @@ import com.panda.system.application.service.SystemCacheInvalidationService;
 import com.panda.system.application.service.SystemCacheService;
 import com.panda.system.application.service.SystemPermissionService;
 import com.panda.system.application.service.SystemRoleService;
+import com.panda.system.domain.dto.permission.AssignUserRoleDTO;
 import com.panda.system.domain.dto.user.AddSystemUserDTO;
 import com.panda.system.domain.dto.user.ResetUserPasswordDTO;
 import com.panda.system.domain.dto.user.UpdateSystemUserDTO;
@@ -22,6 +23,7 @@ import com.panda.system.domain.repository.SystemUsersRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
@@ -39,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -101,6 +104,23 @@ class SystemUsersServiceImplTest {
 
         assertEquals("用户账号、手机号或邮箱已存在！", exception.getMessage());
         verifyNoInteractions(systemCacheInvalidationService);
+    }
+
+    @Test
+    void createUserAssignsSelectedRolesAfterSavingUser() {
+        fixture.saveAssignedId = 77L;
+
+        assertTrue(fixture.service.createUser(AddSystemUserDTO.builder()
+                .username("roleuser")
+                .realName("角色用户")
+                .password("password-1")
+                .roleIds(Set.of(2L, 3L))
+                .build()));
+
+        ArgumentCaptor<AssignUserRoleDTO> captor = ArgumentCaptor.forClass(AssignUserRoleDTO.class);
+        verify(systemPermissionService).assignUserRole(captor.capture());
+        assertEquals(77L, captor.getValue().getUserId());
+        assertEquals(Set.of(2L, 3L), captor.getValue().getRoleIds());
     }
 
     @Test
@@ -334,6 +354,7 @@ class SystemUsersServiceImplTest {
 
     @Test
     void multiWriteMethodsDeclareRollbackTransactions() throws Exception {
+        assertTransactional("createUser", AddSystemUserDTO.class);
         assertTransactional("deleteUser", Long.class);
         assertTransactional("deleteUsers", List.class);
         assertTransactional("importUsers", org.springframework.web.multipart.MultipartFile.class, Boolean.class);
@@ -413,6 +434,7 @@ class SystemUsersServiceImplTest {
         private final Map<Long, SystemUsers> users = new HashMap<>();
         private final SystemUsersServiceImpl service;
 
+        private Long saveAssignedId;
         private RuntimeException saveFailure;
         private RuntimeException updateFailure;
         private boolean updateResult = true;
@@ -442,6 +464,10 @@ class SystemUsersServiceImplTest {
             lenient().when(systemUsersRepository.save(any())).thenAnswer(invocation -> {
                 if (saveFailure != null) {
                     throw saveFailure;
+                }
+                SystemUsers saved = invocation.getArgument(0);
+                if (saveAssignedId != null) {
+                    saved.setId(saveAssignedId);
                 }
                 return true;
             });

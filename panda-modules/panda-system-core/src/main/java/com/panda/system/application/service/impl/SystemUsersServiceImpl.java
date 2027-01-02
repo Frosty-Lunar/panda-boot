@@ -111,6 +111,7 @@ public class SystemUsersServiceImpl implements SystemUsersService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Boolean createUser(AddSystemUserDTO addSystemUserDTO) {
         String mobile = StrUtil.trimToNull(addSystemUserDTO.getMobile());
         String email = StrUtil.trimToNull(addSystemUserDTO.getEmail());
@@ -121,11 +122,19 @@ public class SystemUsersServiceImpl implements SystemUsersService {
         systemUsers.setStatus(CommonStatusEnum.ENABLE.getStatus());
         systemUsers.setPassword(PasswordUtils.encode(addSystemUserDTO.getPassword()));
         systemUsers.setAvatar(StrUtil.blankToDefault(systemUsers.getAvatar(), CommonConstant.DEFAULT_AVATAR));
+        boolean saved;
         try {
-            return systemUsersRepository.save(systemUsers);
+            saved = systemUsersRepository.save(systemUsers);
         } catch (DuplicateKeyException e) {
             throw new BusinessException("用户账号、手机号或邮箱已存在！");
         }
+        if (saved && CollUtil.isNotEmpty(addSystemUserDTO.getRoleIds())) {
+            systemPermissionService.assignUserRole(AssignUserRoleDTO.builder()
+                    .userId(systemUsers.getId())
+                    .roleIds(addSystemUserDTO.getRoleIds())
+                    .build());
+        }
+        return saved;
     }
 
     private void removeNotificationReferences(List<Long> userIds) {
